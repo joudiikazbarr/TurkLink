@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
 import './Dashboard.css'
 import { dashboardDemoData } from '../data/dashboardDemoData.js'
@@ -45,16 +46,7 @@ function Sidebar({ role, currentPage, onNavigate }) {
   return (
     <aside className="dashboard-sidebar">
       <button className="dashboard-logo" type="button" aria-label="TurkLink home">
-        <span className="brand-mark">
-          <svg viewBox="0 0 48 48" aria-hidden="true">
-            <path d="M6 38c8-1 13-5 16-11 4-8 10-14 20-17-2 9-7 16-14 21-6 4-12 6-22 7z" fill="currentColor" />
-            <path d="M11 30c5-7 11-12 19-16-5 7-8 14-7 23-4-1-8-3-12-7z" fill="white" />
-          </svg>
-        </span>
-        <span>
-          <strong>TurkLink</strong>
-          <small>B2B Trade Platform</small>
-        </span>
+        <BrandLogo compactOnTablet />
       </button>
 
       <nav className="sidebar-nav" aria-label="Dashboard navigation">

@@ -35,30 +35,6 @@ button {
   border-bottom: 1px solid #e8e8e8;
 }
 
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 25px;
-  font-weight: 800;
-  color: #111111;
-}
-
-.logo-icon {
-  background: #b51f38;
-  color: #ffffff;
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  font-size: 13px;
-}
-
-.logo-accent {
-  color: #c51f38;
-}
-
 .nav-right {
   display: flex;
   align-items: center;

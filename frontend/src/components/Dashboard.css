@@ -34,16 +34,6 @@
   text-align: left;
 }
 
-.brand-mark {
-  width: 43px;
-  height: 43px;
-  color: var(--red);
-  flex: 0 0 auto;
-}
-.brand-mark svg { width: 100%; height: 100%; }
-.dashboard-logo strong { display: block; font-size: 27px; line-height: 1; letter-spacing: -1.5px; }
-.dashboard-logo small { display: block; margin-top: 5px; font-size: 10px; font-weight: 700; }
-
 .sidebar-nav { display: grid; gap: 4px; padding: 2px 12px 0; }
 .sidebar-nav button,
 .sidebar-settings {
@@ -286,7 +276,7 @@
 @media (max-width:980px) {
   .dashboard-page { grid-template-columns:76px minmax(0,1fr); }
   .dashboard-logo { justify-content:center; padding-inline:0; }
-  .dashboard-logo > span:last-child, .sidebar-nav button span:not(.message-badge), .sidebar-art { display:none; }
+  .sidebar-nav button span:not(.message-badge), .sidebar-art { display:none; }
   .sidebar-nav button { justify-content:center; padding:0; }
   .sidebar-nav button { position:relative; }
   .sidebar-nav button.settings-nav-item { padding-top:0; }

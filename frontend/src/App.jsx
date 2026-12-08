@@ -1,6 +1,7 @@
 
 import { useState } from 'react'
 import './App.css'
+import BrandLogo from './components/BrandLogo.jsx'
 import Dashboard from './components/Dashboard.jsx'
 
 function getAccountStorageKey(email) {
@@ -62,10 +63,7 @@ function App() {
   return (
     <div className="app">
       <header className="navbar">
-        <div className="logo" aria-label="TurkLink">
-          <span className="logo-icon">TL</span>
-          <span>Turk<span className="logo-accent">Link</span></span>
-        </div>
+        <BrandLogo className="brand-logo--auth" />
 
         <div className="nav-right">
           <span className="nav-description">Smart B2B Trade Platform</span>

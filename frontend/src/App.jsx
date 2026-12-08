@@ -63,18 +63,10 @@ function App() {
   return (
     <div className="app">
       <header className="navbar">
-        <BrandLogo className="brand-logo--auth" />
+        <BrandLogo className="brand-logo--auth" showTagline={false} />
 
         <div className="nav-right">
           <span className="nav-description">Smart B2B Trade Platform</span>
-          <label>
-            <span className="visually-hidden">Language</span>
-            <select defaultValue="English" aria-label="Language">
-              <option>English</option>
-              <option>Arabic</option>
-              <option>Turkish</option>
-            </select>
-          </label>
         </div>
       </header>
 
@@ -82,7 +74,7 @@ function App() {
         <section className="welcome-section">
           <span className="welcome-tag">WELCOME TO TURKLINK</span>
           <h1>
-            Connect. Trade. <span>Grow.</span>
+            Connect. <span>Trade.</span> Grow.
           </h1>
           <p>
             A smart marketplace that connects importers and exporters,

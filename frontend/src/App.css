@@ -46,14 +46,6 @@ button {
   font-size: 13px;
 }
 
-.nav-right select {
-  padding: 9px;
-  border: 1px solid #d4d4d4;
-  border-radius: 7px;
-  background: #ffffff;
-  color: #111111;
-}
-
 .auth-container {
   max-width: 1200px;
   min-height: calc(100vh - 161px);

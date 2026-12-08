@@ -1,61 +1,7 @@
 import { useEffect, useState } from 'react'
 import Icon from './Icon.jsx'
 import './Dashboard.css'
-import textilesImage from '../assets/supplier-textiles.jpg'
-import packagingImage from '../assets/supplier-packaging.jpg'
-import gearsImage from '../assets/supplier-gears.jpg'
-
-const suppliers = [
-  {
-    name: 'Anatolia Textiles',
-    city: 'Bursa, Türkiye',
-    rating: '4.8',
-    reviews: 124,
-    category: 'Textiles & Fabrics',
-    lead: '7–14',
-    color: 'red',
-    icon: 'tag',
-    image: textilesImage,
-    imageType: 'textiles',
-    imageAlt: 'Rows of colorful fabric rolls at a textile market',
-    imageCredit: 'Daniel Aufgang · CC BY 3.0',
-    imageCreditUrl: 'https://commons.wikimedia.org/wiki/File:Rolls_of_fabric_of_multiple_colors_(181099191).jpg',
-  },
-  {
-    name: 'Marmara Packaging',
-    city: 'Istanbul, Türkiye',
-    rating: '4.7',
-    reviews: 98,
-    category: 'Packaging & Packaging Materials',
-    lead: '5–10',
-    color: 'blue',
-    icon: 'box',
-    image: packagingImage,
-    imageType: 'packaging',
-    imageAlt: 'Cardboard packages arranged in a large distribution warehouse',
-  },
-  {
-    name: 'Ege Industrial Parts',
-    city: 'Izmir, Türkiye',
-    rating: '4.8',
-    reviews: 76,
-    category: 'Industrial Parts & Components',
-    lead: '10–20',
-    color: 'red',
-    icon: 'settings',
-    image: gearsImage,
-    imageType: 'gears',
-    imageAlt: 'Close-up of rugged industrial metal gear teeth',
-    imageCredit: 'Bernard Spragg · CC0',
-    imageCreditUrl: 'https://commons.wikimedia.org/wiki/File:Industrial_teeth._(11389368083).jpg',
-  },
-]
-
-const rfqs = [
-  { id: 'RFQ-1047', product: 'Cotton Fabric (Premium)', quantity: '5,000 meters', status: 'Offers Received', date: 'Dec 5, 2026', icon: 'fabric' },
-  { id: 'RFQ-1046', product: 'Corrugated Boxes', quantity: '10,000 pcs', status: 'Pending', date: 'Dec 4, 2026', icon: 'box' },
-  { id: 'RFQ-1045', product: 'Metal Gears (Type A)', quantity: '2,000 pcs', status: 'Accepted', date: 'Dec 2, 2026', icon: 'gear' },
-]
+import { dashboardDemoData } from '../data/dashboardDemoData.js'
 
 function getTimeGreeting() {
   const hour = new Date().getHours()
@@ -66,15 +12,34 @@ function getTimeGreeting() {
   return 'Good evening'
 }
 
+function getCurrentDate() {
+  return new Date()
+}
+
 function Sidebar({ role, currentPage, onNavigate }) {
-  const items = [
-    ['Dashboard', 'home'],
-    ['Find Suppliers', 'searchUser'],
-    ['Products', 'layers'],
-    ['My RFQs', 'document'],
-    ['Messages', 'message'],
-    ['Saved Suppliers', 'bookmark'],
-    ['Settings', 'settings'],
+  const groups = [
+    {
+      title: 'WORKSPACE',
+      items: [
+        ['Dashboard', 'home'],
+        ['Find Suppliers', 'searchUser'],
+        ['Products', 'layers'],
+        ['My RFQs', 'document'],
+        ['Messages', 'message'],
+        ['Saved Suppliers', 'bookmark'],
+      ],
+    },
+    {
+      title: 'OPERATIONS',
+      items: [
+        ['Orders & Logistics', 'truck'],
+        ['Analytics', 'chart'],
+      ],
+    },
+    {
+      title: 'ACCOUNT',
+      items: [['Settings', 'settings']],
+    },
   ]
 
   return (
@@ -93,23 +58,30 @@ function Sidebar({ role, currentPage, onNavigate }) {
       </button>
 
       <nav className="sidebar-nav" aria-label="Dashboard navigation">
-        {items.map(([label, icon]) => {
-          const visibleLabel = role === 'Exporter' && label === 'Find Suppliers' ? 'Find Buyers' : label
+        {groups.map((group) => (
+          <div className="sidebar-group" key={group.title}>
+            <p className="sidebar-group-title">{group.title}</p>
+            {group.items.map(([label, icon]) => {
+              const visibleLabel = role === 'Exporter' && label === 'Find Suppliers' ? 'Find Buyers' : label
 
-          return (
-            <button
-              key={label}
-              type="button"
-              className={`${currentPage === label ? 'active' : ''} ${label === 'Settings' ? 'settings-nav-item' : ''}`.trim()}
-              aria-current={currentPage === label ? 'page' : undefined}
-              onClick={() => onNavigate(label)}
-            >
-              <Icon name={icon} size={21} />
-              <span>{visibleLabel}</span>
-              {label === 'Messages' && <span className="message-badge">5</span>}
-            </button>
-          )
-        })}
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className={`${currentPage === label ? 'active' : ''} ${label === 'Settings' ? 'settings-nav-item' : ''}`.trim()}
+                  aria-label={visibleLabel}
+                  aria-current={currentPage === label ? 'page' : undefined}
+                  title={visibleLabel}
+                  onClick={() => onNavigate(label)}
+                >
+                  <Icon name={icon} size={20} />
+                  <span>{visibleLabel}</span>
+                  {label === 'Messages' && <span className="message-badge">5</span>}
+                </button>
+              )
+            })}
+          </div>
+        ))}
       </nav>
 
       <div className="sidebar-art" aria-hidden="true">
@@ -131,35 +103,83 @@ function Sidebar({ role, currentPage, onNavigate }) {
   )
 }
 
-function Topbar({ onLogout, userName }) {
+function Topbar({
+  onLogout,
+  userName,
+  role,
+  searchValue,
+  onSearchChange,
+  searchScope,
+  onSearchScopeChange,
+}) {
   const [profileOpen, setProfileOpen] = useState(false)
+  const [language, setLanguage] = useState('EN')
+  const roleTitle = role === 'Exporter' ? 'Seller / Export Manager' : 'Buyer / Procurement Manager'
 
   return (
     <header className="dashboard-topbar">
-      <label className="dashboard-search">
-        <Icon name="search" size={20} />
-        <input type="search" placeholder="Search products or suppliers..." aria-label="Search" />
-      </label>
+      <div className="topbar-search-area">
+        <label className="dashboard-search">
+          <Icon name="search" size={19} />
+          <input
+            type="search"
+            placeholder="Search suppliers, products, RFQs..."
+            aria-label="Search suppliers, products, RFQs"
+            value={searchValue}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+        </label>
+        <details className="global-filter">
+          <summary><Icon name="filter" size={16} /><span>Filters</span></summary>
+          <div className="global-filter-menu">
+            <label htmlFor="search-scope">Search in</label>
+            <select id="search-scope" value={searchScope} onChange={(event) => onSearchScopeChange(event.target.value)}>
+              <option value="all">Everything</option>
+              <option value="suppliers">Suppliers</option>
+              <option value="rfqs">RFQs & products</option>
+            </select>
+          </div>
+        </details>
+      </div>
       <div className="topbar-actions">
-        <button type="button" className="language-button" aria-label="Change language">
-          <Icon name="globe" size={18} />
-          <span>EN</span>
-          <span className="down-arrow">⌄</span>
-        </button>
-        <button type="button" className="notification-button" aria-label="Notifications">
+        <div className="language-button" role="group" aria-label="Select language">
+          <button type="button" className={language === 'EN' ? 'language-active' : ''} aria-label="English" aria-pressed={language === 'EN'} onClick={() => setLanguage('EN')}>EN</button>
+          <span className="language-divider" aria-hidden="true">|</span>
+          <button type="button" className={language === 'AR' ? 'language-active' : ''} aria-label="Arabic" aria-pressed={language === 'AR'} onClick={() => setLanguage('AR')}>AR</button>
+          <span className="language-divider" aria-hidden="true">|</span>
+          <button type="button" className={language === 'TR' ? 'language-active' : ''} aria-label="Turkish" aria-pressed={language === 'TR'} onClick={() => setLanguage('TR')}>TR</button>
+        </div>
+        <button type="button" className="notification-button" aria-label="Notifications, 3 unread">
           <Icon name="bell" size={20} />
-          <span className="notification-dot" />
+          <span className="topbar-count notification-count">3</span>
+        </button>
+        <button type="button" className="messages-button" aria-label="Messages, 5 unread">
+          <Icon name="message" size={19} />
+          <span className="topbar-count">5</span>
         </button>
         <div className="profile-wrap">
-          <button type="button" className="profile-button" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen}>
+          <button
+            type="button"
+            className="profile-button"
+            onClick={() => setProfileOpen((open) => !open)}
+            aria-expanded={profileOpen}
+            aria-haspopup="menu"
+          >
             <span className="profile-avatar">{userName.charAt(0).toLocaleUpperCase()}</span>
-            <span>{userName}</span>
+            <span className="profile-copy">
+              <strong>{userName}</strong>
+              <small>{roleTitle}</small>
+            </span>
             <span className="down-arrow">⌄</span>
           </button>
           {profileOpen && (
-            <div className="profile-menu">
-              <button type="button">Profile</button>
-              <button type="button" onClick={onLogout}>Log out</button>
+            <div className="profile-menu" role="menu">
+              <div className="profile-menu-summary">
+                <strong>{userName}</strong>
+                <span>{roleTitle}</span>
+              </div>
+              <button type="button" role="menuitem">Profile</button>
+              <button type="button" role="menuitem" onClick={onLogout}>Log out</button>
             </div>
           )}
         </div>
@@ -168,20 +188,37 @@ function Topbar({ onLogout, userName }) {
   )
 }
 
-function StatCard({ icon, title, value, trend }) {
+function Sparkline({ values, label }) {
+  const points = values.map((value, index) => {
+    const x = (index / (values.length - 1)) * 84 + 4
+    const y = 28 - (value / 100) * 23
+    return `${x},${y}`
+  }).join(' ')
+
+  return (
+    <svg className="stat-sparkline" viewBox="0 0 92 32" role="img" aria-label={`${label} trend`}>
+      <polyline points={points} />
+    </svg>
+  )
+}
+
+function StatCard({ icon, title, value, trend, badge, badgeTone, sparkline }) {
   return (
     <article className="stat-card">
-      <span className="stat-icon"><Icon name={icon} size={24} /></span>
-      <div className="stat-content">
-        <div className="stat-title-row">
-          <div>
-            <p>{title}</p>
-            <strong>{value}</strong>
+      <div className="stat-card-main">
+        <span className="stat-icon"><Icon name={icon} size={21} /></span>
+        <div className="stat-content">
+          <div className="stat-title-row">
+            <div>
+              <p>{title}</p>
+              <strong>{value}</strong>
+            </div>
+            <Sparkline values={sparkline} label={title} />
           </div>
-          <Icon name="chevron" size={17} />
+          <small><span>↑ {trend}</span> vs last month</small>
         </div>
-        <small><span>↑ {trend}</span> from last month</small>
       </div>
+      <span className={`stat-card-badge ${badgeTone}`}><span />{badge}</span>
     </article>
   )
 }
@@ -209,7 +246,7 @@ function SupplierCard({ supplier }) {
           <span className={`supplier-symbol ${supplier.color}`}><Icon name={supplier.icon} size={17} /></span>
           <div>
             <h3>{supplier.name}</h3>
-            <p><span>⊙</span> {supplier.city}</p>
+            <p><Icon name="pin" size={12} />{supplier.city}</p>
             <p className="supplier-rating"><b>★</b> {supplier.rating} <span>({supplier.reviews} reviews)</span></p>
           </div>
         </div>
@@ -246,10 +283,168 @@ function PlaceholderPage({ title, onBack }) {
   )
 }
 
+function DashboardHero({ greeting, firstName, role, date, onCreate }) {
+  return (
+    <section className="dashboard-welcome" aria-labelledby="dashboard-greeting">
+      <div className="hero-copy">
+        <div className="hero-title-row">
+          <h1 id="dashboard-greeting">Welcome back, <span>{firstName}</span></h1>
+          <span className="hero-role-tag">TurkLink {role === 'Exporter' ? 'Seller' : 'Buyer'}</span>
+        </div>
+        <p><Icon name="calendar" size={15} />{greeting}<span className="hero-date-divider">·</span>{date}<span className="hero-date-divider">·</span>{role === 'Exporter' ? 'Grow your export opportunities' : 'Your procurement workspace'}</p>
+        <div className="quick-status" aria-label="Quick status">
+          <span className="quick-status-label">Quick status</span>
+          <span className="quick-status-pill pending"><span />Pending</span>
+          <span className="quick-status-pill saved"><Icon name="bookmark" size={13} />Saved Suppliers</span>
+        </div>
+      </div>
+      <button type="button" className="create-rfq" onClick={onCreate}>
+        <Icon name="plus" size={18} />
+        {role === 'Exporter' ? 'New Offer' : 'New RFQ'}
+      </button>
+    </section>
+  )
+}
+
+function RecommendedSuppliers({ role, suppliers }) {
+  return (
+    <section className="recommended-section">
+      <div className="section-heading">
+        <div>
+          <h2>{role === 'Exporter' ? 'Recommended Buyers' : 'Recommended Suppliers'}</h2>
+          <p>{role === 'Exporter' ? 'Turkish buyers that match your products.' : 'Curated Turkish suppliers that match your interests.'}</p>
+        </div>
+        <button type="button">View All <Icon name="arrow" size={14} /></button>
+      </div>
+      <div className="supplier-list">
+        {suppliers.length > 0
+          ? suppliers.map((supplier) => <SupplierCard key={supplier.name} supplier={supplier} />)
+          : <p className="empty-state">No suppliers match this search.</p>}
+      </div>
+    </section>
+  )
+}
+
+function RecentRFQs({ role, rfqs, onViewAll, onSelect }) {
+  const [query, setQuery] = useState('')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [statusFilter, setStatusFilter] = useState('all')
+  const filteredRFQs = rfqs.filter((rfq) => {
+    const searchableText = `${rfq.id} ${rfq.product} ${rfq.category} ${rfq.status}`.toLocaleLowerCase()
+    return searchableText.includes(query.trim().toLocaleLowerCase())
+      && (statusFilter === 'all' || rfq.status === statusFilter)
+  })
+
+  return (
+    <section className="recent-rfq-section">
+      <div className="section-heading rfq-section-heading">
+        <div>
+          <h2>{role === 'Exporter' ? 'Recent Opportunities' : 'Recent RFQs'}</h2>
+          <p>Your latest requests and their current status.</p>
+        </div>
+        <button type="button" className="view-rfq-link" onClick={onViewAll}>View RFQ <Icon name="arrow" size={15} /></button>
+      </div>
+      <div className="rfq-toolbar">
+        <label className="rfq-local-search">
+          <Icon name="search" size={17} />
+          <input
+            type="search"
+            placeholder="Search RFQs..."
+            aria-label="Search recent RFQs"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <div className="rfq-filter-wrap">
+          <button
+            type="button"
+            className={`rfq-filter-button ${filterOpen ? 'selected' : ''}`}
+            aria-expanded={filterOpen}
+            onClick={() => setFilterOpen((open) => !open)}
+          >
+            <Icon name="filter" size={16} />Filter
+          </button>
+          {filterOpen && (
+            <label className="rfq-filter-menu">
+              <span>Status</span>
+              <select
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value)
+                  setFilterOpen(false)
+                }}
+              >
+                <option value="all">All statuses</option>
+                <option value="Offers Received">Offers Received</option>
+                <option value="Pending Review">Pending Review</option>
+                <option value="Accepted">Accepted</option>
+                <option value="Closed">Closed</option>
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+      <div className="rfq-table-wrap">
+        <table className="rfq-table">
+          <thead>
+            <tr>
+              <th>RFQ #</th><th>Product</th><th>Category</th><th>Quantity</th>
+              <th>Status</th><th>Last Updated</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredRFQs.map((rfq) => {
+              const statusLabel = rfq.status === 'Offers Received' ? `Offers Received (${rfq.offers})` : rfq.status
+              const actionLabel = rfq.status === 'Offers Received' ? 'Compare Offers' : 'View'
+              return (
+                <tr key={rfq.id}>
+                  <td><strong>{rfq.id}</strong></td>
+                  <td><span className="rfq-product"><ProductMark type={rfq.icon} />{rfq.product}</span></td>
+                  <td>{rfq.category}</td>
+                  <td>{rfq.quantity}</td>
+                  <td><span className={`rfq-status ${rfq.status.toLowerCase().replaceAll(' ', '-')}`}>{statusLabel}</span></td>
+                  <td>{rfq.date}</td>
+                  <td><button type="button" className="rfq-row-action" onClick={() => onSelect(rfq)}>{actionLabel}</button></td>
+                </tr>
+              )
+            })}
+            {filteredRFQs.length === 0 && (
+              <tr><td className="rfq-empty-row" colSpan="7">No RFQs match your search or filters.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+function AIRecommendations({ role }) {
+  return (
+    <section className="ai-panel">
+      <div className="ai-panel-heading">
+        <span className="ai-icon"><Icon name="sparkle" size={18} /></span>
+        <span>AI Recommendations</span>
+      </div>
+      <h3>{role === 'Exporter' ? '3 buyers match your products' : '3 matching suppliers'}</h3>
+      <p>{role === 'Exporter' ? 'Based on your catalog and active listings.' : 'Based on your RFQs, saved categories, and sourcing activity.'}</p>
+      <ul>
+        <li><span><Icon name="check" size={13} /></span>{role === 'Exporter' ? 'Relevant buyer categories' : 'Relevant product categories'}</li>
+        <li><span><Icon name="check" size={13} /></span>{role === 'Exporter' ? 'Verified importers' : 'Verified suppliers'}</li>
+        <li><span><Icon name="check" size={13} /></span>Competitive lead times</li>
+      </ul>
+      <button type="button" className="compare-button">Compare Offers <Icon name="arrow" size={16} /></button>
+    </section>
+  )
+}
+
 function Dashboard({ role, userName, onLogout }) {
   const [rfqOpen, setRfqOpen] = useState(false)
+  const [selectedRfq, setSelectedRfq] = useState(null)
   const [greeting, setGreeting] = useState(getTimeGreeting)
   const [currentPage, setCurrentPage] = useState('Dashboard')
+  const [currentDate, setCurrentDate] = useState(getCurrentDate)
+  const [globalSearch, setGlobalSearch] = useState('')
+  const [searchScope, setSearchScope] = useState('all')
   const firstName = userName.trim().split(/\s+/)[0]
   const pageTitle = role === 'Exporter' && currentPage === 'Find Suppliers'
     ? 'Find Buyers'
@@ -258,95 +453,70 @@ function Dashboard({ role, userName, onLogout }) {
   useEffect(() => {
     const greetingTimer = window.setInterval(() => {
       setGreeting(getTimeGreeting())
+      setCurrentDate(new Date())
     }, 60_000)
 
     return () => window.clearInterval(greetingTimer)
   }, [])
 
+  const formattedDate = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(currentDate)
+  const searchTerm = globalSearch.trim().toLocaleLowerCase()
+  const visibleSuppliers = dashboardDemoData.suppliers.filter((supplier) => (
+    (searchScope === 'all' || searchScope === 'suppliers')
+    && `${supplier.name} ${supplier.city} ${supplier.category}`.toLocaleLowerCase().includes(searchTerm)
+  ))
+  const visibleRFQs = dashboardDemoData.rfqs.filter((rfq) => (
+    (searchScope === 'all' || searchScope === 'rfqs')
+    && `${rfq.id} ${rfq.product} ${rfq.category} ${rfq.status}`.toLocaleLowerCase().includes(searchTerm)
+  ))
+
   return (
     <div className="dashboard-page">
       <Sidebar role={role} currentPage={currentPage} onNavigate={setCurrentPage} />
       <div className="dashboard-shell">
-        <Topbar onLogout={onLogout} userName={userName} />
+        <Topbar
+          onLogout={onLogout}
+          userName={userName}
+          role={role}
+          searchValue={globalSearch}
+          onSearchChange={setGlobalSearch}
+          searchScope={searchScope}
+          onSearchScopeChange={setSearchScope}
+        />
         <main className="dashboard-main">
           {currentPage === 'Dashboard' ? (
             <>
-              <section className="dashboard-welcome">
-                <div>
-                  <h1>{greeting}, <span>{firstName}</span></h1>
-                  <p>{role === 'Exporter' ? 'Discover buyers and grow your exports.' : 'Your trade opportunities, all in one place.'}</p>
-                </div>
-                <button type="button" className="create-rfq" onClick={() => setRfqOpen(true)}>
-                  <Icon name="plus" size={18} />
-                  {role === 'Exporter' ? 'Create Offer' : 'Create RFQ'}
-                </button>
-              </section>
+              <DashboardHero
+                greeting={greeting}
+                firstName={firstName}
+                role={role}
+                date={formattedDate}
+                onCreate={() => setRfqOpen(true)}
+              />
 
               <section className="stats-grid" aria-label="Trade statistics">
-                <StatCard icon="document" title={role === 'Exporter' ? 'Active Offers' : 'Active RFQs'} value="12" trend="+20%" />
-                <StatCard icon="tag" title={role === 'Exporter' ? 'Orders Received' : 'Offers Received'} value="28" trend="+47%" />
-                <StatCard icon="bookmark" title={role === 'Exporter' ? 'Saved Buyers' : 'Saved Suppliers'} value="16" trend="+14%" />
-                <StatCard icon="chat" title="Messages" value="5" trend="+2" />
+                {dashboardDemoData.statsByRole[role].map((stat) => (
+                  <StatCard key={stat.title} {...stat} />
+                ))}
               </section>
 
               <div className="dashboard-content-grid">
                 <div className="dashboard-primary">
-                  <section className="recommended-section">
-                    <div className="section-heading">
-                      <div>
-                        <h2>{role === 'Exporter' ? 'Recommended Buyers' : 'Recommended Suppliers'}</h2>
-                        <p>{role === 'Exporter' ? 'Verified Turkish buyers that match your products.' : 'Trusted Turkish suppliers that match your interests.'}</p>
-                      </div>
-                      <button type="button">View All <Icon name="arrow" size={14} /></button>
-                    </div>
-                    <div className="supplier-grid">
-                      {suppliers.map((supplier) => <SupplierCard key={supplier.name} supplier={supplier} />)}
-                    </div>
-                  </section>
-
-                  <section className="recent-rfq-section">
-                    <div className="section-heading">
-                      <div>
-                        <h2>{role === 'Exporter' ? 'Recent Opportunities' : 'Recent RFQs'}</h2>
-                        <p>Your latest requests and their current status.</p>
-                      </div>
-                      <button type="button">View All RFQs <Icon name="arrow" size={14} /></button>
-                    </div>
-                    <div className="rfq-table-wrap">
-                      <table className="rfq-table">
-                        <thead>
-                          <tr><th>RFQ #</th><th>Product</th><th>Quantity</th><th>Status</th><th>Last Updated</th><th aria-label="Actions" /></tr>
-                        </thead>
-                        <tbody>
-                          {rfqs.map((rfq) => (
-                            <tr key={rfq.id}>
-                              <td><strong>{rfq.id}</strong></td>
-                              <td><span className="rfq-product"><ProductMark type={rfq.icon} />{rfq.product}</span></td>
-                              <td>{rfq.quantity}</td>
-                              <td><span className={`rfq-status ${rfq.status.toLowerCase().replaceAll(' ', '-')}`}><Icon name={rfq.status === 'Accepted' ? 'check' : rfq.status === 'Pending' ? 'clock' : 'document'} size={14} />{rfq.status}</span></td>
-                              <td>{rfq.date}</td>
-                              <td><button type="button" className="row-menu" aria-label={`Actions for ${rfq.id}`}><Icon name="dots" size={17} /></button></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
+                  <RecentRFQs
+                    role={role}
+                    rfqs={visibleRFQs}
+                    onViewAll={() => setCurrentPage('My RFQs')}
+                    onSelect={setSelectedRfq}
+                  />
                 </div>
-
-                <aside className="ai-panel">
-                  <h2><Icon name="sparkle" size={19} /> AI Recommendations</h2>
-                  <h3>{role === 'Exporter' ? '3 buyers match your products' : '3 suppliers match your requirements'}</h3>
-                  <p>{role === 'Exporter' ? 'Based on your catalog and active listings.' : 'Based on your recent RFQs and browsing activity.'}</p>
-                  <div className="ai-art" aria-hidden="true">
-                    <div className="laptop"><span /><span /><span /></div>
-                  </div>
-                  <ul>
-                    <li><span>✓</span>{role === 'Exporter' ? 'Relevant buyer categories' : 'Relevant product categories'}</li>
-                    <li><span>✓</span>{role === 'Exporter' ? 'Verified importers' : 'Verified suppliers'}</li>
-                    <li><span>✓</span>Competitive lead times</li>
-                  </ul>
-                  <button type="button" className="compare-button">Compare Offers <Icon name="arrow" size={16} /></button>
+                <aside className="dashboard-side-column">
+                  <RecommendedSuppliers role={role} suppliers={visibleSuppliers} />
+                  <AIRecommendations role={role} />
                 </aside>
               </div>
             </>
@@ -365,6 +535,25 @@ function Dashboard({ role, userName, onLogout }) {
             <label>Product name<input type="text" placeholder="e.g. Cotton fabric" /></label>
             <label>Quantity<input type="text" placeholder="e.g. 5,000 meters" /></label>
             <button type="button" className="compare-button" onClick={() => setRfqOpen(false)}>Submit</button>
+          </section>
+        </div>
+      )}
+      {selectedRfq && (
+        <div className="rfq-modal-backdrop" role="presentation" onMouseDown={() => setSelectedRfq(null)}>
+          <section className="rfq-modal rfq-detail-modal" role="dialog" aria-modal="true" aria-labelledby="rfq-detail-title" onMouseDown={(event) => event.stopPropagation()}>
+            <button type="button" className="modal-close" onClick={() => setSelectedRfq(null)} aria-label="Close">×</button>
+            <p className="placeholder-eyebrow">{selectedRfq.id}</p>
+            <h2 id="rfq-detail-title">{selectedRfq.product}</h2>
+            <dl className="rfq-detail-list">
+              <div><dt>Category</dt><dd>{selectedRfq.category}</dd></div>
+              <div><dt>Quantity</dt><dd>{selectedRfq.quantity}</dd></div>
+              <div><dt>Status</dt><dd>{selectedRfq.status}</dd></div>
+              <div><dt>Last updated</dt><dd>{selectedRfq.date}</dd></div>
+            </dl>
+            <button type="button" className="compare-button" onClick={() => setSelectedRfq(null)}>
+              {selectedRfq.status === 'Offers Received' ? 'Compare Offers' : 'Close'}
+              {selectedRfq.status === 'Offers Received' && <Icon name="arrow" size={16} />}
+            </button>
           </section>
         </div>
       )}

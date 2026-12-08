@@ -66,7 +66,7 @@ function getTimeGreeting() {
   return 'Good evening'
 }
 
-function Sidebar({ role }) {
+function Sidebar({ role, currentPage, onNavigate }) {
   const items = [
     ['Dashboard', 'home'],
     ['Find Suppliers', 'searchUser'],
@@ -74,6 +74,7 @@ function Sidebar({ role }) {
     ['My RFQs', 'document'],
     ['Messages', 'message'],
     ['Saved Suppliers', 'bookmark'],
+    ['Settings', 'settings'],
   ]
 
   return (
@@ -92,19 +93,24 @@ function Sidebar({ role }) {
       </button>
 
       <nav className="sidebar-nav" aria-label="Dashboard navigation">
-        {items.map(([label, icon], index) => (
-          <button key={label} type="button" className={index === 0 ? 'active' : ''}>
-            <Icon name={icon} size={21} />
-            <span>{role === 'Exporter' && label === 'Find Suppliers' ? 'Find Buyers' : label}</span>
-            {label === 'Messages' && <span className="message-badge">5</span>}
-          </button>
-        ))}
-      </nav>
+        {items.map(([label, icon]) => {
+          const visibleLabel = role === 'Exporter' && label === 'Find Suppliers' ? 'Find Buyers' : label
 
-      <button className="sidebar-settings" type="button">
-        <Icon name="settings" size={21} />
-        <span>Settings</span>
-      </button>
+          return (
+            <button
+              key={label}
+              type="button"
+              className={`${currentPage === label ? 'active' : ''} ${label === 'Settings' ? 'settings-nav-item' : ''}`.trim()}
+              aria-current={currentPage === label ? 'page' : undefined}
+              onClick={() => onNavigate(label)}
+            >
+              <Icon name={icon} size={21} />
+              <span>{visibleLabel}</span>
+              {label === 'Messages' && <span className="message-badge">5</span>}
+            </button>
+          )
+        })}
+      </nav>
 
       <div className="sidebar-art" aria-hidden="true">
         <svg viewBox="0 0 260 150">
@@ -227,10 +233,27 @@ function ProductMark({ type }) {
   return <span className="product-mark gear-mark"><Icon name="settings" size={27} /></span>
 }
 
+function PlaceholderPage({ title, onBack }) {
+  return (
+    <section className="dashboard-placeholder">
+      <div>
+        <p className="placeholder-eyebrow">TurkLink Workspace</p>
+        <h1>{title}</h1>
+        <p>This {title.toLowerCase()} view is ready for your trade workflow.</p>
+        <button type="button" onClick={onBack}>Back to Dashboard</button>
+      </div>
+    </section>
+  )
+}
+
 function Dashboard({ role, userName, onLogout }) {
   const [rfqOpen, setRfqOpen] = useState(false)
   const [greeting, setGreeting] = useState(getTimeGreeting)
+  const [currentPage, setCurrentPage] = useState('Dashboard')
   const firstName = userName.trim().split(/\s+/)[0]
+  const pageTitle = role === 'Exporter' && currentPage === 'Find Suppliers'
+    ? 'Find Buyers'
+    : currentPage
 
   useEffect(() => {
     const greetingTimer = window.setInterval(() => {
@@ -242,88 +265,94 @@ function Dashboard({ role, userName, onLogout }) {
 
   return (
     <div className="dashboard-page">
-      <Sidebar role={role} />
+      <Sidebar role={role} currentPage={currentPage} onNavigate={setCurrentPage} />
       <div className="dashboard-shell">
         <Topbar onLogout={onLogout} userName={userName} />
         <main className="dashboard-main">
-          <section className="dashboard-welcome">
-            <div>
-              <h1>{greeting}, <span>{firstName}</span></h1>
-              <p>{role === 'Exporter' ? 'Discover buyers and grow your exports.' : 'Your trade opportunities, all in one place.'}</p>
-            </div>
-            <button type="button" className="create-rfq" onClick={() => setRfqOpen(true)}>
-              <Icon name="plus" size={18} />
-              {role === 'Exporter' ? 'Create Offer' : 'Create RFQ'}
-            </button>
-          </section>
-
-          <section className="stats-grid" aria-label="Trade statistics">
-            <StatCard icon="document" title={role === 'Exporter' ? 'Active Offers' : 'Active RFQs'} value="12" trend="+20%" />
-            <StatCard icon="tag" title={role === 'Exporter' ? 'Orders Received' : 'Offers Received'} value="28" trend="+47%" />
-            <StatCard icon="bookmark" title={role === 'Exporter' ? 'Saved Buyers' : 'Saved Suppliers'} value="16" trend="+14%" />
-            <StatCard icon="chat" title="Messages" value="5" trend="+2" />
-          </section>
-
-          <div className="dashboard-content-grid">
-            <div className="dashboard-primary">
-              <section className="recommended-section">
-                <div className="section-heading">
-                  <div>
-                    <h2>{role === 'Exporter' ? 'Recommended Buyers' : 'Recommended Suppliers'}</h2>
-                    <p>{role === 'Exporter' ? 'Verified Turkish buyers that match your products.' : 'Trusted Turkish suppliers that match your interests.'}</p>
-                  </div>
-                  <button type="button">View All <Icon name="arrow" size={14} /></button>
+          {currentPage === 'Dashboard' ? (
+            <>
+              <section className="dashboard-welcome">
+                <div>
+                  <h1>{greeting}, <span>{firstName}</span></h1>
+                  <p>{role === 'Exporter' ? 'Discover buyers and grow your exports.' : 'Your trade opportunities, all in one place.'}</p>
                 </div>
-                <div className="supplier-grid">
-                  {suppliers.map((supplier) => <SupplierCard key={supplier.name} supplier={supplier} />)}
-                </div>
+                <button type="button" className="create-rfq" onClick={() => setRfqOpen(true)}>
+                  <Icon name="plus" size={18} />
+                  {role === 'Exporter' ? 'Create Offer' : 'Create RFQ'}
+                </button>
               </section>
 
-              <section className="recent-rfq-section">
-                <div className="section-heading">
-                  <div>
-                    <h2>{role === 'Exporter' ? 'Recent Opportunities' : 'Recent RFQs'}</h2>
-                    <p>Your latest requests and their current status.</p>
-                  </div>
-                  <button type="button">View All RFQs <Icon name="arrow" size={14} /></button>
-                </div>
-                <div className="rfq-table-wrap">
-                  <table className="rfq-table">
-                    <thead>
-                      <tr><th>RFQ #</th><th>Product</th><th>Quantity</th><th>Status</th><th>Last Updated</th><th aria-label="Actions" /></tr>
-                    </thead>
-                    <tbody>
-                      {rfqs.map((rfq) => (
-                        <tr key={rfq.id}>
-                          <td><strong>{rfq.id}</strong></td>
-                          <td><span className="rfq-product"><ProductMark type={rfq.icon} />{rfq.product}</span></td>
-                          <td>{rfq.quantity}</td>
-                          <td><span className={`rfq-status ${rfq.status.toLowerCase().replaceAll(' ', '-')}`}><Icon name={rfq.status === 'Accepted' ? 'check' : rfq.status === 'Pending' ? 'clock' : 'document'} size={14} />{rfq.status}</span></td>
-                          <td>{rfq.date}</td>
-                          <td><button type="button" className="row-menu" aria-label={`Actions for ${rfq.id}`}><Icon name="dots" size={17} /></button></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+              <section className="stats-grid" aria-label="Trade statistics">
+                <StatCard icon="document" title={role === 'Exporter' ? 'Active Offers' : 'Active RFQs'} value="12" trend="+20%" />
+                <StatCard icon="tag" title={role === 'Exporter' ? 'Orders Received' : 'Offers Received'} value="28" trend="+47%" />
+                <StatCard icon="bookmark" title={role === 'Exporter' ? 'Saved Buyers' : 'Saved Suppliers'} value="16" trend="+14%" />
+                <StatCard icon="chat" title="Messages" value="5" trend="+2" />
               </section>
-            </div>
 
-            <aside className="ai-panel">
-              <h2><Icon name="sparkle" size={19} /> AI Recommendations</h2>
-              <h3>{role === 'Exporter' ? '3 buyers match your products' : '3 suppliers match your requirements'}</h3>
-              <p>{role === 'Exporter' ? 'Based on your catalog and active listings.' : 'Based on your recent RFQs and browsing activity.'}</p>
-              <div className="ai-art" aria-hidden="true">
-                <div className="laptop"><span /><span /><span /></div>
+              <div className="dashboard-content-grid">
+                <div className="dashboard-primary">
+                  <section className="recommended-section">
+                    <div className="section-heading">
+                      <div>
+                        <h2>{role === 'Exporter' ? 'Recommended Buyers' : 'Recommended Suppliers'}</h2>
+                        <p>{role === 'Exporter' ? 'Verified Turkish buyers that match your products.' : 'Trusted Turkish suppliers that match your interests.'}</p>
+                      </div>
+                      <button type="button">View All <Icon name="arrow" size={14} /></button>
+                    </div>
+                    <div className="supplier-grid">
+                      {suppliers.map((supplier) => <SupplierCard key={supplier.name} supplier={supplier} />)}
+                    </div>
+                  </section>
+
+                  <section className="recent-rfq-section">
+                    <div className="section-heading">
+                      <div>
+                        <h2>{role === 'Exporter' ? 'Recent Opportunities' : 'Recent RFQs'}</h2>
+                        <p>Your latest requests and their current status.</p>
+                      </div>
+                      <button type="button">View All RFQs <Icon name="arrow" size={14} /></button>
+                    </div>
+                    <div className="rfq-table-wrap">
+                      <table className="rfq-table">
+                        <thead>
+                          <tr><th>RFQ #</th><th>Product</th><th>Quantity</th><th>Status</th><th>Last Updated</th><th aria-label="Actions" /></tr>
+                        </thead>
+                        <tbody>
+                          {rfqs.map((rfq) => (
+                            <tr key={rfq.id}>
+                              <td><strong>{rfq.id}</strong></td>
+                              <td><span className="rfq-product"><ProductMark type={rfq.icon} />{rfq.product}</span></td>
+                              <td>{rfq.quantity}</td>
+                              <td><span className={`rfq-status ${rfq.status.toLowerCase().replaceAll(' ', '-')}`}><Icon name={rfq.status === 'Accepted' ? 'check' : rfq.status === 'Pending' ? 'clock' : 'document'} size={14} />{rfq.status}</span></td>
+                              <td>{rfq.date}</td>
+                              <td><button type="button" className="row-menu" aria-label={`Actions for ${rfq.id}`}><Icon name="dots" size={17} /></button></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                </div>
+
+                <aside className="ai-panel">
+                  <h2><Icon name="sparkle" size={19} /> AI Recommendations</h2>
+                  <h3>{role === 'Exporter' ? '3 buyers match your products' : '3 suppliers match your requirements'}</h3>
+                  <p>{role === 'Exporter' ? 'Based on your catalog and active listings.' : 'Based on your recent RFQs and browsing activity.'}</p>
+                  <div className="ai-art" aria-hidden="true">
+                    <div className="laptop"><span /><span /><span /></div>
+                  </div>
+                  <ul>
+                    <li><span>✓</span>{role === 'Exporter' ? 'Relevant buyer categories' : 'Relevant product categories'}</li>
+                    <li><span>✓</span>{role === 'Exporter' ? 'Verified importers' : 'Verified suppliers'}</li>
+                    <li><span>✓</span>Competitive lead times</li>
+                  </ul>
+                  <button type="button" className="compare-button">Compare Offers <Icon name="arrow" size={16} /></button>
+                </aside>
               </div>
-              <ul>
-                <li><span>✓</span>{role === 'Exporter' ? 'Relevant buyer categories' : 'Relevant product categories'}</li>
-                <li><span>✓</span>{role === 'Exporter' ? 'Verified importers' : 'Verified suppliers'}</li>
-                <li><span>✓</span>Competitive lead times</li>
-              </ul>
-              <button type="button" className="compare-button">Compare Offers <Icon name="arrow" size={16} /></button>
-            </aside>
-          </div>
+            </>
+          ) : (
+            <PlaceholderPage title={pageTitle} onBack={() => setCurrentPage('Dashboard')} />
+          )}
         </main>
       </div>
 

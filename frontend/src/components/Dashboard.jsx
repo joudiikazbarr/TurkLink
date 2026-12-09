@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
+import Products from './Products.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Input from './ui/Input.jsx'
@@ -437,6 +438,8 @@ function Dashboard({ role, userName, onLogout }) {
                 </aside>
               </div>
             </>
+          ) : currentPage === 'Products' ? (
+            <Products />
           ) : (
             <PlaceholderPage title={pageTitle} onBack={() => setCurrentPage('Dashboard')} />
           )}

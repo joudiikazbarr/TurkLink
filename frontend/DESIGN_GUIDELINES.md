@@ -43,4 +43,4 @@ The existing project includes:
 - StatCard
 - SupplierCard
 - RecentRFQs
-- AIRecommendations
+- AIRecommendations (Out of scope for the current MVP)

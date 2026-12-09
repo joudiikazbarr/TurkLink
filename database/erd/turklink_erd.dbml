@@ -1,0 +1,113 @@
+
+Table profiles {
+  id uuid [pk, note: 'User ID - Django relationship pending confirmation']
+  full_name varchar(100)
+  role varchar(20) [not null, note: 'Allowed values: importer, exporter']
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+Table companies {
+  id uuid [pk]
+  profile_id uuid [not null, unique]
+  company_name varchar(150) [not null]
+  country varchar(100)
+  address text
+  verification_status varchar(20) [default: 'pending', note: 'pending, approved, rejected']
+  created_at timestamptz
+}
+
+Table categories {
+  id uuid [pk]
+  name varchar(100) [not null, unique]
+  description text
+  created_at timestamptz
+}
+
+Table products {
+  id uuid [pk]
+  company_id uuid [not null]
+  category_id uuid
+  name varchar(150) [not null]
+  description text
+  price decimal(12,2)
+  currency varchar(10)
+  minimum_order_quantity integer
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+Table product_images {
+  id uuid [pk]
+  product_id uuid [not null]
+  storage_path text [not null]
+  created_at timestamptz
+}
+
+Table rfqs {
+  id uuid [pk]
+  buyer_company_id uuid [not null]
+  title varchar(150) [not null]
+  description text
+  status varchar(20) [default: 'open', note: 'draft, open, closed, cancelled']
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+Table rfq_items {
+  id uuid [pk]
+  rfq_id uuid [not null]
+  product_id uuid
+  description text [not null]
+  quantity integer [not null]
+  created_at timestamptz
+}
+
+Table conversations {
+  id uuid [pk]
+  importer_company_id uuid [not null]
+  exporter_company_id uuid [not null]
+  rfq_id uuid
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+Table messages {
+  id uuid [pk]
+  conversation_id uuid [not null]
+  sender_company_id uuid [not null]
+  message_text text [not null]
+  created_at timestamptz
+}
+
+Table message_attachments {
+  id uuid [pk]
+  message_id uuid [not null]
+  file_name varchar(255) [not null]
+  storage_path text [not null]
+  file_type varchar(100)
+  created_at timestamptz
+}
+
+// Relationships
+
+Ref: companies.profile_id - profiles.id
+
+Ref: products.company_id > companies.id
+Ref: products.category_id > categories.id
+
+Ref: product_images.product_id > products.id
+
+Ref: rfqs.buyer_company_id > companies.id
+
+Ref: rfq_items.rfq_id > rfqs.id
+Ref: rfq_items.product_id > products.id
+
+Ref: conversations.importer_company_id > companies.id
+Ref: conversations.exporter_company_id > companies.id
+Ref: conversations.rfq_id > rfqs.id
+
+Ref: messages.conversation_id > conversations.id
+Ref: messages.sender_company_id > companies.id
+
+Ref: message_attachments.message_id > messages.id

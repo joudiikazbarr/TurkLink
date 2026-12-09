@@ -1,0 +1,12 @@
+.ui-alert {
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ui-alert--success { border-color: #abefc6; background: #ecfdf3; color: #067647; }
+.ui-alert--error { border-color: #fecdca; background: #fef3f2; color: #b42318; }
+.ui-alert--warning { border-color: #fedf89; background: #fffaeb; color: #946200; }
+.ui-alert--info { border-color: #b2ddff; background: #eff8ff; color: #175cd3; }

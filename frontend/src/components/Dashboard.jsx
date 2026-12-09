@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
+import Button from './ui/Button.jsx'
+import Card from './ui/Card.jsx'
+import Input from './ui/Input.jsx'
 import './Dashboard.css'
 import { dashboardDemoData } from '../data/dashboardDemoData.js'
 
@@ -166,7 +169,7 @@ function Topbar({
 
 function SupplierCard({ supplier }) {
   return (
-    <article className="supplier-card">
+    <Card as="article" className="supplier-card" padding="none">
       <div className={`supplier-image supplier-image-${supplier.imageType}`}>
         <img className="supplier-photo" src={supplier.image} alt={supplier.imageAlt} />
         {supplier.imageCredit && (
@@ -197,7 +200,7 @@ function SupplierCard({ supplier }) {
           <button type="button">View Profile <Icon name="arrow" size={13} /></button>
         </div>
       </div>
-    </article>
+    </Card>
   )
 }
 
@@ -218,7 +221,7 @@ function PlaceholderPage({ title, onBack }) {
         <p className="placeholder-eyebrow">TurkLink Workspace</p>
         <h1>{title}</h1>
         <p>This {title.toLowerCase()} view is ready for your trade workflow.</p>
-        <button type="button" onClick={onBack}>Back to Dashboard</button>
+        <Button type="button" onClick={onBack}>Back to Dashboard</Button>
       </div>
     </section>
   )
@@ -238,10 +241,10 @@ function DashboardHero({ greeting, firstName, role, date, onCreate }) {
           <span className="quick-status-pill pending"><span />Pending</span>
         </div>
       </div>
-      <button type="button" className="create-rfq" onClick={onCreate}>
+      <Button type="button" variant="secondary" className="create-rfq" onClick={onCreate}>
         <Icon name="plus" size={18} />
         {role === 'Exporter' ? 'New Offer' : 'New RFQ'}
-      </button>
+      </Button>
     </section>
   )
 }
@@ -446,9 +449,9 @@ function Dashboard({ role, userName, onLogout }) {
             <button type="button" className="modal-close" onClick={() => setRfqOpen(false)} aria-label="Close">×</button>
             <h2 id="rfq-modal-title">{role === 'Exporter' ? 'Create Offer' : 'Create RFQ'}</h2>
             <p>Enter your trade requirements to start receiving offers.</p>
-            <label>Product name<input type="text" placeholder="e.g. Cotton fabric" /></label>
-            <label>Quantity<input type="text" placeholder="e.g. 5,000 meters" /></label>
-            <button type="button" className="compare-button" onClick={() => setRfqOpen(false)}>Submit</button>
+            <Input label="Product name" type="text" placeholder="e.g. Cotton fabric" />
+            <Input label="Quantity" type="text" placeholder="e.g. 5,000 meters" />
+            <Button type="button" variant="primary" className="compare-button" onClick={() => setRfqOpen(false)}>Submit</Button>
           </section>
         </div>
       )}
@@ -464,10 +467,10 @@ function Dashboard({ role, userName, onLogout }) {
               <div><dt>Status</dt><dd>{selectedRfq.status}</dd></div>
               <div><dt>Last updated</dt><dd>{selectedRfq.date}</dd></div>
             </dl>
-            <button type="button" className="compare-button" onClick={() => setSelectedRfq(null)}>
+            <Button type="button" variant="primary" className="compare-button" onClick={() => setSelectedRfq(null)}>
               {selectedRfq.status === 'Offers Received' ? 'Compare Offers' : 'Close'}
               {selectedRfq.status === 'Offers Received' && <Icon name="arrow" size={16} />}
-            </button>
+            </Button>
           </section>
         </div>
       )}

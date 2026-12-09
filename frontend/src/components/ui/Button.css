@@ -1,0 +1,44 @@
+.ui-button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+.ui-button--small { min-height: 32px; padding: 0 11px; font-size: 12px; }
+.ui-button--medium { min-height: 40px; }
+.ui-button--large { min-height: 48px; padding: 0 20px; }
+
+.ui-button--primary { background: #c6283d; color: #fff; }
+.ui-button--primary:hover:not(:disabled) { background: #a91f33; }
+
+.ui-button--secondary { background: #101820; color: #fff; }
+.ui-button--secondary:hover:not(:disabled) { background: #29343d; }
+
+.ui-button--outline { border-color: #d0d5dd; background: #fff; color: #101820; }
+.ui-button--outline:hover:not(:disabled) { border-color: #aeb5bf; background: #f8f9fb; }
+
+.ui-button--danger { background: #c6283d; color: #fff; }
+.ui-button--danger:hover:not(:disabled) { background: #a51d35; }
+
+.ui-button:focus-visible {
+  outline: 2px solid rgba(198, 40, 61, .55);
+  outline-offset: 2px;
+}
+
+.ui-button:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.ui-button--loading { cursor: wait; }

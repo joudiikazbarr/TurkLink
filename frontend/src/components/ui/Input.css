@@ -1,0 +1,38 @@
+.ui-input {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ui-input > label {
+  color: #344054;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ui-input__control {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 13px;
+  border: 1px solid #d4d4d4;
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #101820;
+  font: inherit;
+  font-size: 13px;
+}
+
+.ui-input__control:focus {
+  border-color: #c6283d;
+  box-shadow: 0 0 0 3px rgba(198, 40, 61, .1);
+}
+
+.ui-input__control:disabled {
+  background: #f2f4f7;
+  color: #98a2b3;
+  cursor: not-allowed;
+}
+
+.ui-input__control[aria-invalid="true"] { border-color: #c6283d; }
+.ui-input__error { color: #b42318; font-size: 12px; }

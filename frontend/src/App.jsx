@@ -3,6 +3,10 @@ import { useState } from 'react'
 import './App.css'
 import BrandLogo from './components/BrandLogo.jsx'
 import Dashboard from './components/Dashboard.jsx'
+import Alert from './components/ui/Alert.jsx'
+import Button from './components/ui/Button.jsx'
+import Footer from './components/ui/Footer.jsx'
+import Input from './components/ui/Input.jsx'
 
 function getAccountStorageKey(email) {
   return `turklink.account.${email.trim().toLowerCase()}`
@@ -74,7 +78,7 @@ function App() {
         <section className="welcome-section">
           <span className="welcome-tag">WELCOME TO TURKLINK</span>
           <h1>
-            Connect. <span>Trade.</span> Grow.
+            Compare. Connect. <span>Trade.</span>
           </h1>
           <p>
             A smart marketplace that connects importers and exporters,
@@ -131,40 +135,37 @@ function App() {
             </p>
 
             {registrationMessage && isLogin && (
-              <p className="registration-message" role="status">{registrationMessage}</p>
+              <Alert variant="success" className="registration-message">{registrationMessage}</Alert>
             )}
 
             {!isLogin && (
-              <>
-                <label htmlFor="full-name">Full Name</label>
-                <input
-                  id="full-name"
-                  name="fullName"
-                  type="text"
-                  placeholder="Your full name"
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  required
-                />
-              </>
+              <Input
+                id="full-name"
+                name="fullName"
+                label="Full Name"
+                placeholder="Your full name"
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+                required
+              />
             )}
 
-            <label htmlFor="email">Email Address</label>
-            <input
+            <Input
               id="email"
               name="email"
               type="email"
+              label="Email Address"
               placeholder="name@company.com"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               required
             />
 
-            <label htmlFor="password">Password</label>
-            <input
+            <Input
               id="password"
               name="password"
               type="password"
+              label="Password"
               placeholder="Enter your password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -201,9 +202,9 @@ function App() {
               </div>
             ) : null}
 
-            <button type="submit" className="submit-button">
+            <Button type="submit" variant="primary" className="submit-button">
               {isLogin ? 'Login' : 'Create Account'}
-            </button>
+            </Button>
 
             <div className="switch-text">
               {isLogin ? 'New to TurkLink?' : 'Already have an account?'}{' '}
@@ -218,9 +219,7 @@ function App() {
         </section>
       </main>
 
-      <footer className="page-footer">
-        © 2026 TurkLink. All rights reserved.
-      </footer>
+      <Footer />
     </div>
   )
 }

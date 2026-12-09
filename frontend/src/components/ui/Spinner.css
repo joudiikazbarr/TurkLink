@@ -1,0 +1,40 @@
+.ui-spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.ui-spinner__circle {
+  width: 24px;
+  height: 24px;
+  display: inline-block;
+  border: 3px solid #f1c5cb;
+  border-top-color: #c6283d;
+  border-radius: 50%;
+  animation: ui-spinner-rotate .75s linear infinite;
+}
+
+.ui-spinner__circle--small { width: 16px; height: 16px; border-width: 2px; }
+.ui-spinner__circle--medium { width: 24px; height: 24px; }
+.ui-spinner__circle--large { width: 36px; height: 36px; border-width: 4px; }
+
+.ui-spinner__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes ui-spinner-rotate {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-spinner__circle { animation-duration: 1.5s; }
+}

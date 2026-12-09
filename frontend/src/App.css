@@ -174,7 +174,19 @@ button {
   color: #222222;
 }
 
-.form-card > input {
+.form-card .ui-input {
+  margin-top: 16px;
+}
+
+.form-card .ui-input > label {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  margin: 0;
+  color: #222222;
+}
+
+.form-card .ui-input__control {
   width: 100%;
   padding: 13px;
   border: 1px solid #d4d4d4;
@@ -184,7 +196,7 @@ button {
   color: #111111;
 }
 
-.form-card > input:focus {
+.form-card .ui-input__control:focus {
   border-color: #b51f38;
   box-shadow: 0 0 0 3px rgba(181, 31, 56, 0.1);
 }
@@ -259,13 +271,6 @@ button {
   border: none;
   background: none;
   font-weight: bold;
-}
-
-.page-footer {
-  text-align: center;
-  padding: 20px;
-  color: #777777;
-  font-size: 12px;
 }
 
 .visually-hidden {

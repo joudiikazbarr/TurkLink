@@ -4,20 +4,6 @@ import gearsImage from '../assets/supplier-gears.jpg'
 
 // Demo fixtures only; replace this module with API-backed data when a backend is available.
 export const dashboardDemoData = {
-  statsByRole: {
-    Importer: [
-      { icon: 'document', title: 'Active RFQs', value: '12', trend: '+20%', badge: '3 pending approval', badgeTone: 'warning', sparkline: [32, 40, 35, 55, 48, 69, 65, 87] },
-      { icon: 'tag', title: 'Offers Received', value: '28', trend: '+47%', badge: '8 new offers', badgeTone: 'success', sparkline: [28, 38, 35, 48, 43, 67, 60, 91] },
-      { icon: 'bookmark', title: 'Saved Suppliers', value: '16', trend: '+14%', badge: 'Textiles, Packaging, Parts', badgeTone: 'neutral', sparkline: [42, 48, 41, 58, 52, 64, 59, 76] },
-      { icon: 'chat', title: 'Unread Messages', value: '5', trend: '+2', badge: 'Chat with Suppliers', badgeTone: 'info', sparkline: [25, 30, 27, 45, 37, 55, 52, 70] },
-    ],
-    Exporter: [
-      { icon: 'document', title: 'Active Offers', value: '12', trend: '+20%', badge: '3 pending approval', badgeTone: 'warning', sparkline: [32, 40, 35, 55, 48, 69, 65, 87] },
-      { icon: 'tag', title: 'Orders Received', value: '28', trend: '+47%', badge: '8 new offers', badgeTone: 'success', sparkline: [28, 38, 35, 48, 43, 67, 60, 91] },
-      { icon: 'bookmark', title: 'Saved Buyers', value: '16', trend: '+14%', badge: 'Textiles, Packaging, Parts', badgeTone: 'neutral', sparkline: [42, 48, 41, 58, 52, 64, 59, 76] },
-      { icon: 'chat', title: 'Unread Messages', value: '5', trend: '+2', badge: 'Chat with Suppliers', badgeTone: 'info', sparkline: [25, 30, 27, 45, 37, 55, 52, 70] },
-    ],
-  },
   suppliers: [
     {
       name: 'Anatolia Textiles',

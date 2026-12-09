@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
+import Button from './ui/Button.jsx'
+import Card from './ui/Card.jsx'
+import Input from './ui/Input.jsx'
 import './Dashboard.css'
 import { dashboardDemoData } from '../data/dashboardDemoData.js'
 
@@ -27,14 +30,6 @@ function Sidebar({ role, currentPage, onNavigate }) {
         ['Products', 'layers'],
         ['My RFQs', 'document'],
         ['Messages', 'message'],
-        ['Saved Suppliers', 'bookmark'],
-      ],
-    },
-    {
-      title: 'OPERATIONS',
-      items: [
-        ['Orders & Logistics', 'truck'],
-        ['Analytics', 'chart'],
       ],
     },
     {
@@ -46,7 +41,7 @@ function Sidebar({ role, currentPage, onNavigate }) {
   return (
     <aside className="dashboard-sidebar">
       <button className="dashboard-logo" type="button" aria-label="TurkLink home">
-        <BrandLogo compactOnTablet />
+        <BrandLogo compactOnTablet showTagline={false} />
       </button>
 
       <nav className="sidebar-nav" aria-label="Dashboard navigation">
@@ -105,7 +100,6 @@ function Topbar({
   onSearchScopeChange,
 }) {
   const [profileOpen, setProfileOpen] = useState(false)
-  const [language, setLanguage] = useState('EN')
   const roleTitle = role === 'Exporter' ? 'Seller / Export Manager' : 'Buyer / Procurement Manager'
 
   return (
@@ -134,13 +128,6 @@ function Topbar({
         </details>
       </div>
       <div className="topbar-actions">
-        <div className="language-button" role="group" aria-label="Select language">
-          <button type="button" className={language === 'EN' ? 'language-active' : ''} aria-label="English" aria-pressed={language === 'EN'} onClick={() => setLanguage('EN')}>EN</button>
-          <span className="language-divider" aria-hidden="true">|</span>
-          <button type="button" className={language === 'AR' ? 'language-active' : ''} aria-label="Arabic" aria-pressed={language === 'AR'} onClick={() => setLanguage('AR')}>AR</button>
-          <span className="language-divider" aria-hidden="true">|</span>
-          <button type="button" className={language === 'TR' ? 'language-active' : ''} aria-label="Turkish" aria-pressed={language === 'TR'} onClick={() => setLanguage('TR')}>TR</button>
-        </div>
         <button type="button" className="notification-button" aria-label="Notifications, 3 unread">
           <Icon name="bell" size={20} />
           <span className="topbar-count notification-count">3</span>
@@ -180,44 +167,9 @@ function Topbar({
   )
 }
 
-function Sparkline({ values, label }) {
-  const points = values.map((value, index) => {
-    const x = (index / (values.length - 1)) * 84 + 4
-    const y = 28 - (value / 100) * 23
-    return `${x},${y}`
-  }).join(' ')
-
-  return (
-    <svg className="stat-sparkline" viewBox="0 0 92 32" role="img" aria-label={`${label} trend`}>
-      <polyline points={points} />
-    </svg>
-  )
-}
-
-function StatCard({ icon, title, value, trend, badge, badgeTone, sparkline }) {
-  return (
-    <article className="stat-card">
-      <div className="stat-card-main">
-        <span className="stat-icon"><Icon name={icon} size={21} /></span>
-        <div className="stat-content">
-          <div className="stat-title-row">
-            <div>
-              <p>{title}</p>
-              <strong>{value}</strong>
-            </div>
-            <Sparkline values={sparkline} label={title} />
-          </div>
-          <small><span>↑ {trend}</span> vs last month</small>
-        </div>
-      </div>
-      <span className={`stat-card-badge ${badgeTone}`}><span />{badge}</span>
-    </article>
-  )
-}
-
 function SupplierCard({ supplier }) {
   return (
-    <article className="supplier-card">
+    <Card as="article" className="supplier-card" padding="none">
       <div className={`supplier-image supplier-image-${supplier.imageType}`}>
         <img className="supplier-photo" src={supplier.image} alt={supplier.imageAlt} />
         {supplier.imageCredit && (
@@ -248,7 +200,7 @@ function SupplierCard({ supplier }) {
           <button type="button">View Profile <Icon name="arrow" size={13} /></button>
         </div>
       </div>
-    </article>
+    </Card>
   )
 }
 
@@ -269,7 +221,7 @@ function PlaceholderPage({ title, onBack }) {
         <p className="placeholder-eyebrow">TurkLink Workspace</p>
         <h1>{title}</h1>
         <p>This {title.toLowerCase()} view is ready for your trade workflow.</p>
-        <button type="button" onClick={onBack}>Back to Dashboard</button>
+        <Button type="button" onClick={onBack}>Back to Dashboard</Button>
       </div>
     </section>
   )
@@ -287,13 +239,12 @@ function DashboardHero({ greeting, firstName, role, date, onCreate }) {
         <div className="quick-status" aria-label="Quick status">
           <span className="quick-status-label">Quick status</span>
           <span className="quick-status-pill pending"><span />Pending</span>
-          <span className="quick-status-pill saved"><Icon name="bookmark" size={13} />Saved Suppliers</span>
         </div>
       </div>
-      <button type="button" className="create-rfq" onClick={onCreate}>
+      <Button type="button" variant="secondary" className="create-rfq" onClick={onCreate}>
         <Icon name="plus" size={18} />
         {role === 'Exporter' ? 'New Offer' : 'New RFQ'}
-      </button>
+      </Button>
     </section>
   )
 }
@@ -410,25 +361,6 @@ function RecentRFQs({ role, rfqs, onViewAll, onSelect }) {
   )
 }
 
-function AIRecommendations({ role }) {
-  return (
-    <section className="ai-panel">
-      <div className="ai-panel-heading">
-        <span className="ai-icon"><Icon name="sparkle" size={18} /></span>
-        <span>AI Recommendations</span>
-      </div>
-      <h3>{role === 'Exporter' ? '3 buyers match your products' : '3 matching suppliers'}</h3>
-      <p>{role === 'Exporter' ? 'Based on your catalog and active listings.' : 'Based on your RFQs, saved categories, and sourcing activity.'}</p>
-      <ul>
-        <li><span><Icon name="check" size={13} /></span>{role === 'Exporter' ? 'Relevant buyer categories' : 'Relevant product categories'}</li>
-        <li><span><Icon name="check" size={13} /></span>{role === 'Exporter' ? 'Verified importers' : 'Verified suppliers'}</li>
-        <li><span><Icon name="check" size={13} /></span>Competitive lead times</li>
-      </ul>
-      <button type="button" className="compare-button">Compare Offers <Icon name="arrow" size={16} /></button>
-    </section>
-  )
-}
-
 function Dashboard({ role, userName, onLogout }) {
   const [rfqOpen, setRfqOpen] = useState(false)
   const [selectedRfq, setSelectedRfq] = useState(null)
@@ -491,12 +423,6 @@ function Dashboard({ role, userName, onLogout }) {
                 onCreate={() => setRfqOpen(true)}
               />
 
-              <section className="stats-grid" aria-label="Trade statistics">
-                {dashboardDemoData.statsByRole[role].map((stat) => (
-                  <StatCard key={stat.title} {...stat} />
-                ))}
-              </section>
-
               <div className="dashboard-content-grid">
                 <div className="dashboard-primary">
                   <RecentRFQs
@@ -508,7 +434,6 @@ function Dashboard({ role, userName, onLogout }) {
                 </div>
                 <aside className="dashboard-side-column">
                   <RecommendedSuppliers role={role} suppliers={visibleSuppliers} />
-                  <AIRecommendations role={role} />
                 </aside>
               </div>
             </>
@@ -524,9 +449,9 @@ function Dashboard({ role, userName, onLogout }) {
             <button type="button" className="modal-close" onClick={() => setRfqOpen(false)} aria-label="Close">×</button>
             <h2 id="rfq-modal-title">{role === 'Exporter' ? 'Create Offer' : 'Create RFQ'}</h2>
             <p>Enter your trade requirements to start receiving offers.</p>
-            <label>Product name<input type="text" placeholder="e.g. Cotton fabric" /></label>
-            <label>Quantity<input type="text" placeholder="e.g. 5,000 meters" /></label>
-            <button type="button" className="compare-button" onClick={() => setRfqOpen(false)}>Submit</button>
+            <Input label="Product name" type="text" placeholder="e.g. Cotton fabric" />
+            <Input label="Quantity" type="text" placeholder="e.g. 5,000 meters" />
+            <Button type="button" variant="primary" className="compare-button" onClick={() => setRfqOpen(false)}>Submit</Button>
           </section>
         </div>
       )}
@@ -542,10 +467,10 @@ function Dashboard({ role, userName, onLogout }) {
               <div><dt>Status</dt><dd>{selectedRfq.status}</dd></div>
               <div><dt>Last updated</dt><dd>{selectedRfq.date}</dd></div>
             </dl>
-            <button type="button" className="compare-button" onClick={() => setSelectedRfq(null)}>
+            <Button type="button" variant="primary" className="compare-button" onClick={() => setSelectedRfq(null)}>
               {selectedRfq.status === 'Offers Received' ? 'Compare Offers' : 'Close'}
               {selectedRfq.status === 'Offers Received' && <Icon name="arrow" size={16} />}
-            </button>
+            </Button>
           </section>
         </div>
       )}

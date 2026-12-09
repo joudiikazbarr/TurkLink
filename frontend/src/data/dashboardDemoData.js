@@ -53,6 +53,5 @@ export const dashboardDemoData = {
     { id: 'RFQ-1047', product: 'Cotton Fabric (Premium)', category: 'Textiles & Fabrics', quantity: '5,000 meters', status: 'Offers Received', offers: 6, date: 'Dec 5, 2026', icon: 'fabric' },
     { id: 'RFQ-1046', product: 'Corrugated Boxes', category: 'Packaging & Materials', quantity: '10,000 pcs', status: 'Pending Review', offers: 0, date: 'Dec 4, 2026', icon: 'box' },
     { id: 'RFQ-1045', product: 'Metal Gears (Type A)', category: 'Industrial Parts', quantity: '2,000 pcs', status: 'Accepted', offers: 0, date: 'Dec 2, 2026', icon: 'gear' },
-    { id: 'RFQ-1044', product: 'Printed Textile Fabric', category: 'Textiles & Fabrics', quantity: '2,000 meters', status: 'Closed', offers: 0, date: 'Dec 1, 2026', icon: 'fabric' },
   ],
 }

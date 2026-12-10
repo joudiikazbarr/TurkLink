@@ -14,6 +14,15 @@ export const productsData = [
     availableQuantity: 12000,
     exporterName: 'Anatolia Textiles',
     exporterCountry: 'Türkiye',
+    exporter: {
+      companyName: 'Anatolia Textiles',
+      country: 'Türkiye',
+      logo: textilesImage,
+      contactPerson: 'Ayse Demir',
+      email: 'ayse.demir@anatolia-textiles.example',
+      phone: '+90 212 555 0101',
+      businessAddress: 'Demo Export District 101, Istanbul, Türkiye',
+    },
   },
   {
     id: 'TR-PKG-002',
@@ -26,6 +35,15 @@ export const productsData = [
     availableQuantity: 50000,
     exporterName: 'Marmara Packaging',
     exporterCountry: 'Türkiye',
+    exporter: {
+      companyName: 'Marmara Packaging',
+      country: 'Türkiye',
+      logo: packagingImage,
+      contactPerson: 'Kerem Kaya',
+      email: 'kerem.kaya@marmara-packaging.example',
+      phone: '+90 216 555 0102',
+      businessAddress: 'Demo Packaging Avenue 202, Istanbul, Türkiye',
+    },
   },
   {
     id: 'TR-IND-003',
@@ -38,5 +56,14 @@ export const productsData = [
     availableQuantity: 2500,
     exporterName: 'Ege Industrial Parts',
     exporterCountry: 'Türkiye',
+    exporter: {
+      companyName: 'Ege Industrial Parts',
+      country: 'Türkiye',
+      logo: gearsImage,
+      contactPerson: 'Elif Arslan',
+      email: 'elif.arslan@ege-industrial.example',
+      phone: '+90 232 555 0103',
+      businessAddress: 'Demo Industrial Zone 303, Izmir, Türkiye',
+    },
   },
 ]

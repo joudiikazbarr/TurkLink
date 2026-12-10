@@ -2,16 +2,149 @@ import { useState } from 'react'
 import { productsData } from '../data/productsData.js'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
+import Input from './ui/Input.jsx'
 import ProductDetails from './ProductDetails.jsx'
 
-function Products() {
+function readImageAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result)
+      } else {
+        reject(new Error('The image could not be read.'))
+      }
+    }
+    reader.onerror = () => reject(new Error('The image could not be read.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function Products({ userName, role }) {
+  const [products, setProducts] = useState(productsData)
   const [selectedProductId, setSelectedProductId] = useState(null)
-  const selectedProduct = productsData.find((product) => product.id === selectedProductId)
+  const [selectedProductIds, setSelectedProductIds] = useState([])
+  const [showComparison, setShowComparison] = useState(false)
+  const [showAddProductForm, setShowAddProductForm] = useState(false)
+  const [isAddingProduct, setIsAddingProduct] = useState(false)
+  const [addProductError, setAddProductError] = useState('')
+  const [productAddedNotice, setProductAddedNotice] = useState('')
+  const [nextDemoProductId, setNextDemoProductId] = useState(1)
+  const selectedProduct = products.find((product) => product.id === selectedProductId)
+  const comparedProducts = products.filter((product) => (
+    selectedProductIds.includes(product.id)
+  ))
+
+  async function handleAddProductSubmit(event) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const imageFile = formData.get('productImage')
+    const requiredTextFields = [
+      'name',
+      'description',
+      'category',
+      'price',
+      'currency',
+      'availableQuantity',
+      'measurementUnit',
+      'availability',
+    ]
+    const price = Number(formData.get('price'))
+    const availableQuantity = Number(formData.get('availableQuantity'))
+    const currency = String(formData.get('currency') || '').trim()
+
+    if (requiredTextFields.some((field) => !String(formData.get(field) || '').trim())) {
+      setAddProductError('Complete all required fields.')
+      return
+    }
+
+    if (!/^[A-Za-z]{3}$/.test(currency)) {
+      setAddProductError('Enter a three-letter currency code.')
+      return
+    }
+
+    if (!Number.isFinite(price) || price < 0
+      || !Number.isFinite(availableQuantity) || availableQuantity <= 0) {
+      setAddProductError('Enter a valid price and available quantity.')
+      return
+    }
+
+    if (!(imageFile instanceof File) || imageFile.size === 0) {
+      setAddProductError('Choose a product image before submitting.')
+      return
+    }
+
+    if (!imageFile.type.startsWith('image/')) {
+      setAddProductError('Choose a valid image file.')
+      return
+    }
+
+    setAddProductError('')
+    setIsAddingProduct(true)
+
+    try {
+      const exporterName = userName?.trim() || 'Exporter'
+      const exporterCountry = 'Not provided'
+      const newProduct = {
+        id: `DEMO-${nextDemoProductId}`,
+        name: String(formData.get('name') || '').trim(),
+        image: await readImageAsDataUrl(imageFile),
+        description: String(formData.get('description') || '').trim(),
+        category: String(formData.get('category') || '').trim(),
+        price,
+        currency: currency.toUpperCase(),
+        availableQuantity,
+        measurementUnit: String(formData.get('measurementUnit') || '').trim(),
+        availability: String(formData.get('availability') || ''),
+        exporterName,
+        exporterCountry,
+        exporter: {
+          companyName: exporterName,
+          country: exporterCountry,
+        },
+      }
+
+      setProducts((currentProducts) => [newProduct, ...currentProducts])
+      setNextDemoProductId((currentId) => currentId + 1)
+      setProductAddedNotice(
+        'Demo product added to this page only. It will be lost when you leave the page.',
+      )
+      setShowAddProductForm(false)
+    } catch {
+      setAddProductError('The selected image could not be read. Choose another image and try again.')
+    } finally {
+      setIsAddingProduct(false)
+    }
+  }
+
+  function openAddProductForm() {
+    setAddProductError('')
+    setProductAddedNotice('')
+    setShowAddProductForm(true)
+  }
+
+  function toggleProductComparison(productId) {
+    setSelectedProductIds((currentIds) => (
+      currentIds.includes(productId)
+        ? currentIds.filter((id) => id !== productId)
+        : [...currentIds, productId]
+    ))
+  }
+
+  function removeComparedProduct(productId) {
+    setSelectedProductIds((currentIds) => currentIds.filter((id) => id !== productId))
+
+    if (comparedProducts.length <= 2) {
+      setShowComparison(false)
+    }
+  }
 
   if (selectedProduct) {
     return (
       <ProductDetails
         product={selectedProduct}
+        userName={userName}
         onBack={() => setSelectedProductId(null)}
       />
     )
@@ -62,6 +195,21 @@ function Products() {
           color: #475467;
           font-size: 12px;
           font-weight: 700;
+        }
+        .products-page__header-actions {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .products-page__added-notice {
+          margin: 0 0 18px;
+          padding: 12px 14px;
+          border: 1px solid #a6f4c5;
+          border-radius: 8px;
+          background: #ecfdf3;
+          color: #067647;
+          font-size: 13px;
+          line-height: 1.5;
         }
         .products-page__grid {
           display: grid;
@@ -138,83 +286,580 @@ function Products() {
           font-weight: 600;
           text-align: right;
         }
+        .products-page__selection {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding-top: 12px;
+          color: #475467;
+          font-size: 12px;
+          cursor: pointer;
+        }
+        .products-page__selection input {
+          width: 16px;
+          height: 16px;
+          margin: 0;
+          accent-color: #c6283d;
+        }
         .products-page__action {
           width: 100%;
           margin-top: auto;
           padding-top: 14px;
         }
         .products-page__action .ui-button { width: 100%; }
+        .products-page__comparison-heading {
+          display: flex;
+          align-items: center;
+          gap: 18px;
+          margin-bottom: 20px;
+        }
+        .products-page__comparison-title {
+          margin: 0;
+          color: #101820;
+          font-size: 26px;
+        }
+        .products-page__comparison-card {
+          overflow: hidden;
+          background: #fff;
+        }
+        .products-page__comparison-scroll {
+          overflow-x: auto;
+        }
+        .products-page__comparison-table {
+          width: 100%;
+          min-width: 760px;
+          border-collapse: collapse;
+          text-align: left;
+        }
+        .products-page__comparison-table th,
+        .products-page__comparison-table td {
+          padding: 14px 16px;
+          border-bottom: 1px solid #eaecf0;
+          color: #344054;
+          font-size: 13px;
+          vertical-align: middle;
+        }
+        .products-page__comparison-table thead th {
+          background: #fff8f9;
+          color: #101820;
+        }
+        .products-page__comparison-table thead th:first-child {
+          width: 150px;
+        }
+        .products-page__comparison-table tbody th {
+          width: 150px;
+          color: #667085;
+          font-weight: 600;
+        }
+        .products-page__comparison-table tr:last-child th,
+        .products-page__comparison-table tr:last-child td {
+          border-bottom: 0;
+        }
+        .products-page__comparison-product {
+          display: grid;
+          gap: 9px;
+          justify-items: start;
+        }
+        .products-page__comparison-product-name {
+          font-weight: 700;
+          line-height: 1.4;
+        }
+        .products-page__comparison-image {
+          display: block;
+          width: 110px;
+          height: 72px;
+          border-radius: 6px;
+          background: #f2f4f7;
+          object-fit: cover;
+        }
+        .products-page__comparison-price {
+          color: #a51d35;
+          font-weight: 700;
+        }
+        .products-page__comparison-status {
+          color: #475467;
+        }
+        .products-page__modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 20px;
+          background: rgba(16, 24, 32, .48);
+        }
+        .products-page__modal {
+          width: min(680px, 100%);
+          max-height: calc(100vh - 40px);
+          overflow-y: auto;
+          background: #fff;
+        }
+        .products-page__modal-title {
+          margin: 0 0 8px;
+          color: #101820;
+          font-size: 22px;
+        }
+        .products-page__modal-description {
+          margin: 0 0 20px;
+          color: #667085;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+        .products-page__form {
+          display: grid;
+          gap: 16px;
+        }
+        .products-page__form-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+        }
+        .products-page__form-grid > .ui-input,
+        .products-page__form-field--wide {
+          grid-column: 1 / -1;
+        }
+        .products-page__form-field {
+          display: grid;
+          min-width: 0;
+          gap: 8px;
+        }
+        .products-page__form-field label {
+          color: #344054;
+          font-size: 13px;
+          font-weight: 700;
+        }
+        .products-page__form-field textarea,
+        .products-page__form-field select {
+          width: 100%;
+          min-height: 42px;
+          padding: 10px 13px;
+          border: 1px solid #d4d4d4;
+          border-radius: 8px;
+          background: #fff;
+          color: #101820;
+          font: inherit;
+          font-size: 13px;
+        }
+        .products-page__form-field textarea {
+          min-height: 92px;
+          resize: vertical;
+        }
+        .products-page__form-field textarea:focus,
+        .products-page__form-field select:focus {
+          border-color: #c6283d;
+          outline: 2px solid rgba(198, 40, 61, .12);
+        }
+        .products-page__form-image .ui-input__control {
+          min-height: 42px;
+          padding: 8px;
+        }
+        .products-page__form-error {
+          margin: 0;
+          color: #b42318;
+          font-size: 13px;
+        }
+        .products-page__form-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 10px;
+          padding-top: 4px;
+        }
         @media (max-width: 600px) {
           .products-page { padding: 20px 14px; }
-          .products-page__header { align-items: flex-start; }
+          .products-page__header {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+          .products-page__header-actions {
+            width: 100%;
+            justify-content: space-between;
+          }
           .products-page__title { font-size: 23px; }
           .products-page__grid { grid-template-columns: 1fr; gap: 14px; }
           .products-page__image { aspect-ratio: 16 / 9; }
+          .products-page__comparison-heading {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+          .products-page__comparison-title { font-size: 23px; }
+          .products-page__form-grid { grid-template-columns: 1fr; }
+          .products-page__form-grid > .ui-input,
+          .products-page__form-field--wide { grid-column: auto; }
+          .products-page__form-actions { flex-direction: column-reverse; }
+          .products-page__form-actions .ui-button { width: 100%; }
         }
       `}</style>
 
-      <header className="products-page__header">
-        <div>
-          <p className="products-page__eyebrow">TurkLink Marketplace</p>
-          <h1 className="products-page__title">Products</h1>
-          <p className="products-page__summary">Explore products from verified Turkish exporters.</p>
-        </div>
-        <span className="products-page__count">
-          {productsData.length} {productsData.length === 1 ? 'product' : 'products'}
-        </span>
-      </header>
-
-      <section className="products-page__grid" aria-label="Available products">
-        {productsData.map((product) => {
-          const formattedPrice = new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency: product.currency,
-          }).format(product.price)
-
-          return (
-            <Card
-              as="article"
-              key={product.id}
-              className="products-page__card"
-              padding="none"
+      {showComparison && comparedProducts.length >= 2 ? (
+        <>
+          <div className="products-page__comparison-heading">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowComparison(false)}
             >
-              <img className="products-page__image" src={product.image} alt={product.name} />
-              <div className="products-page__body">
-                <p className="products-page__category">{product.category}</p>
-                <h2 className="products-page__name">{product.name}</h2>
-                <p className="products-page__price">
-                  {formattedPrice} <small>{product.currency}</small>
-                </p>
+              Back to Products
+            </Button>
+            <div>
+              <p className="products-page__eyebrow">TurkLink Marketplace</p>
+              <h1 className="products-page__comparison-title">Compare Products</h1>
+            </div>
+          </div>
 
-                <dl className="products-page__facts">
-                  <div className="products-page__fact">
-                    <dt>Available quantity</dt>
-                    <dd>{product.availableQuantity.toLocaleString('en-US')}</dd>
-                  </div>
-                  <div className="products-page__fact">
-                    <dt>Exporter</dt>
-                    <dd>{product.exporterName}</dd>
-                  </div>
-                  <div className="products-page__fact">
-                    <dt>Country</dt>
-                    <dd>{product.exporterCountry}</dd>
-                  </div>
-                </dl>
+          <Card
+            as="div"
+            className="products-page__comparison-card"
+            padding="none"
+          >
+            <div className="products-page__comparison-scroll">
+              <table className="products-page__comparison-table">
+                <caption className="visually-hidden">Selected product comparison</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Product details</th>
+                    {comparedProducts.map((product, index) => (
+                      <th scope="col" key={product.id}>
+                        <div className="products-page__comparison-product">
+                          <span>Product {index + 1}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="small"
+                            aria-label={`Remove ${product.name} from comparison`}
+                            onClick={() => removeComparedProduct(product.id)}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Image</th>
+                    {comparedProducts.map((product) => (
+                      <td key={product.id}>
+                        <img
+                          className="products-page__comparison-image"
+                          src={product.image}
+                          alt={product.name}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">Product name</th>
+                    {comparedProducts.map((product) => (
+                      <td key={product.id}>{product.name}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">Category</th>
+                    {comparedProducts.map((product) => (
+                      <td key={product.id}>{product.category}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">Price</th>
+                    {comparedProducts.map((product) => {
+                      const formattedPrice = new Intl.NumberFormat('en-US', {
+                        style: 'currency',
+                        currency: product.currency,
+                      }).format(product.price)
 
-                <div className="products-page__action">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setSelectedProductId(product.id)}
-                  >
-                    View Details
-                  </Button>
+                      return (
+                        <td className="products-page__comparison-price" key={product.id}>
+                          {formattedPrice} {product.currency}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                  <tr>
+                    <th scope="row">Available quantity</th>
+                    {comparedProducts.map((product) => (
+                      <td key={product.id}>
+                        {product.availableQuantity.toLocaleString('en-US')}
+                        {product.measurementUnit ? ` ${product.measurementUnit}` : ''}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">Availability</th>
+                    {comparedProducts.map((product) => (
+                      <td className="products-page__comparison-status" key={product.id}>
+                        {product.availability || 'Not specified'}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">Exporter</th>
+                    {comparedProducts.map((product) => (
+                      <td key={product.id}>{product.exporterName}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row">Exporter country</th>
+                    {comparedProducts.map((product) => (
+                      <td key={product.id}>{product.exporterCountry}</td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      ) : (
+        <>
+          <header className="products-page__header">
+            <div>
+              <p className="products-page__eyebrow">TurkLink Marketplace</p>
+              <h1 className="products-page__title">Products</h1>
+              <p className="products-page__summary">Explore products from verified Turkish exporters.</p>
+            </div>
+            <div className="products-page__header-actions">
+              <span className="products-page__count">
+                {products.length} {products.length === 1 ? 'product' : 'products'}
+              </span>
+              {role === 'Exporter' && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={openAddProductForm}
+                >
+                  Add Product
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="primary"
+                disabled={selectedProductIds.length < 2}
+                onClick={() => setShowComparison(true)}
+              >
+                Compare ({selectedProductIds.length})
+              </Button>
+            </div>
+          </header>
+
+          {productAddedNotice && (
+            <p className="products-page__added-notice" role="status">
+              {productAddedNotice}
+            </p>
+          )}
+
+          <section className="products-page__grid" aria-label="Available products">
+            {products.map((product) => {
+              const formattedPrice = new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: product.currency,
+              }).format(product.price)
+              const isSelectedForComparison = selectedProductIds.includes(product.id)
+
+              return (
+                <Card
+                  as="article"
+                  key={product.id}
+                  className="products-page__card"
+                  padding="none"
+                >
+                  <img className="products-page__image" src={product.image} alt={product.name} />
+                  <div className="products-page__body">
+                    <p className="products-page__category">{product.category}</p>
+                    <h2 className="products-page__name">{product.name}</h2>
+                    <p className="products-page__price">
+                      {formattedPrice} <small>{product.currency}</small>
+                    </p>
+
+                    <dl className="products-page__facts">
+                      <div className="products-page__fact">
+                        <dt>Available quantity</dt>
+                        <dd>
+                          {product.availableQuantity.toLocaleString('en-US')}
+                          {product.measurementUnit ? ` ${product.measurementUnit}` : ''}
+                        </dd>
+                      </div>
+                      <div className="products-page__fact">
+                        <dt>Exporter</dt>
+                        <dd>{product.exporterName}</dd>
+                      </div>
+                      <div className="products-page__fact">
+                        <dt>Country</dt>
+                        <dd>{product.exporterCountry}</dd>
+                      </div>
+                      {product.availability && (
+                        <div className="products-page__fact">
+                          <dt>Availability</dt>
+                          <dd>{product.availability}</dd>
+                        </div>
+                      )}
+                    </dl>
+
+                    <label className="products-page__selection">
+                      <input
+                        type="checkbox"
+                        checked={isSelectedForComparison}
+                        aria-label={`Select ${product.name} for comparison`}
+                        onChange={() => toggleProductComparison(product.id)}
+                      />
+                      <span>
+                        {isSelectedForComparison ? 'Selected for comparison' : 'Add to compare'}
+                      </span>
+                    </label>
+
+                    <div className="products-page__action">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSelectedProductId(product.id)}
+                      >
+                        View Details
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              )
+            })}
+          </section>
+        </>
+      )}
+
+      {showAddProductForm && (
+        <div
+          className="products-page__modal-backdrop"
+          role="presentation"
+          onMouseDown={() => {
+            if (!isAddingProduct) {
+              setShowAddProductForm(false)
+            }
+          }}
+        >
+          <Card
+            as="form"
+            className="products-page__modal"
+            padding="large"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-product-title"
+            onMouseDown={(event) => event.stopPropagation()}
+            onSubmit={handleAddProductSubmit}
+          >
+            <h2 className="products-page__modal-title" id="add-product-title">
+              Add Product
+            </h2>
+            <p className="products-page__modal-description">
+              Add a demo product to this page. It will not be saved permanently.
+            </p>
+
+            <div className="products-page__form">
+              <div className="products-page__form-grid">
+                <Input
+                  id="add-product-name"
+                  name="name"
+                  label="Product Name"
+                  required
+                />
+                <Input
+                  id="add-product-category"
+                  name="category"
+                  label="Category"
+                  required
+                />
+                <div className="products-page__form-field products-page__form-field--wide">
+                  <label htmlFor="add-product-description">Description</label>
+                  <textarea
+                    id="add-product-description"
+                    name="description"
+                    required
+                    rows={3}
+                  />
                 </div>
+                <Input
+                  id="add-product-price"
+                  name="price"
+                  label="Price"
+                  type="number"
+                  min="0"
+                  step="any"
+                  required
+                />
+                <Input
+                  id="add-product-currency"
+                  name="currency"
+                  label="Currency"
+                  defaultValue="USD"
+                  pattern="[A-Za-z]{3}"
+                  title="Enter a three-letter currency code."
+                  required
+                />
+                <Input
+                  id="add-product-quantity"
+                  name="availableQuantity"
+                  label="Available Quantity"
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  required
+                />
+                <Input
+                  id="add-product-unit"
+                  name="measurementUnit"
+                  label="Measurement Unit"
+                  placeholder="e.g. pieces or meters"
+                  required
+                />
+                <div className="products-page__form-field">
+                  <label htmlFor="add-product-availability">Product Availability</label>
+                  <select
+                    id="add-product-availability"
+                    name="availability"
+                    defaultValue=""
+                    required
+                  >
+                    <option value="" disabled>Select availability</option>
+                    <option value="Available">Available</option>
+                    <option value="Unavailable">Unavailable</option>
+                  </select>
+                </div>
+                <Input
+                  className="products-page__form-image"
+                  id="add-product-image"
+                  name="productImage"
+                  label="Product Image"
+                  type="file"
+                  accept="image/*"
+                  required
+                />
               </div>
-            </Card>
-          )
-        })}
-      </section>
+
+              {addProductError && (
+                <p className="products-page__form-error" role="alert">
+                  {addProductError}
+                </p>
+              )}
+
+              <div className="products-page__form-actions">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isAddingProduct}
+                  onClick={() => setShowAddProductForm(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={isAddingProduct}
+                >
+                  {isAddingProduct ? 'Adding Product...' : 'Add Product'}
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
     </section>
   )
 }

@@ -1,36 +1,28 @@
 
-Project TurkLink {
-  database_type: 'PostgreSQL'
-  Note: 'ERD v0.3 - Updated to reflect Django Custom User Model'
-}
-
-// Django-managed table
 Table accounts_user {
-  id bigint [pk, increment, note: 'BigAutoField - managed by Django']
+  id bigint [pk, increment]
+  Note: 'Django Custom User Model - managed by Django migrations'
 }
 
-// User Profiles
 Table profiles {
-  id uuid [pk, note: 'UUID Primary Key']
-  user_id bigint [not null, unique, note: 'One-to-One with accounts_user']
+  id uuid [pk]
+  user_id bigint [not null, unique]
   full_name varchar(100)
   role varchar(20) [not null, note: 'importer or exporter']
   created_at timestamptz
   updated_at timestamptz
 }
 
-// Company Information
 Table companies {
   id uuid [pk]
   profile_id uuid [not null, unique]
   company_name varchar(150) [not null]
   country varchar(100)
   address text
-  verification_status varchar(20) [default: 'pending', note: 'pending, approved, rejected']
+  verification_status varchar(20)
   created_at timestamptz
 }
 
-// Product Categories
 Table categories {
   id uuid [pk]
   name varchar(100) [not null, unique]
@@ -38,7 +30,6 @@ Table categories {
   created_at timestamptz
 }
 
-// Products
 Table products {
   id uuid [pk]
   company_id uuid [not null]
@@ -47,12 +38,11 @@ Table products {
   description text
   price decimal(12,2)
   currency varchar(10)
-  minimum_order_quantity integer
+  minimum_order_quantity int
   created_at timestamptz
   updated_at timestamptz
 }
 
-// Product Images
 Table product_images {
   id uuid [pk]
   product_id uuid [not null]
@@ -60,28 +50,18 @@ Table product_images {
   created_at timestamptz
 }
 
-// Requests for Quotation
 Table rfqs {
   id uuid [pk]
   buyer_company_id uuid [not null]
+  product_id uuid [not null]
   title varchar(150) [not null]
   description text
-  status varchar(20) [default: 'open', note: 'draft, open, closed, cancelled']
+  quantity int [not null, note: 'Must be greater than zero']
+  status varchar(20) [note: 'Pending, Offers Received, Pending Review, Accepted, Closed - confirm final values']
   created_at timestamptz
   updated_at timestamptz
 }
 
-// RFQ Items
-Table rfq_items {
-  id uuid [pk]
-  rfq_id uuid [not null]
-  product_id uuid
-  description text [not null]
-  quantity integer [not null, note: 'Must be greater than 0']
-  created_at timestamptz
-}
-
-// Conversations
 Table conversations {
   id uuid [pk]
   importer_company_id uuid [not null]
@@ -91,7 +71,6 @@ Table conversations {
   updated_at timestamptz
 }
 
-// Messages
 Table messages {
   id uuid [pk]
   conversation_id uuid [not null]
@@ -100,7 +79,6 @@ Table messages {
   created_at timestamptz
 }
 
-// Message Attachments
 Table message_attachments {
   id uuid [pk]
   message_id uuid [not null]
@@ -110,44 +88,16 @@ Table message_attachments {
   created_at timestamptz
 }
 
-// Relationships
-
-// User and Profile: One-to-One
 Ref: profiles.user_id - accounts_user.id
-
-// Profile and Company: One-to-One
 Ref: companies.profile_id - profiles.id
-
-// Company and Products: One-to-Many
 Ref: products.company_id > companies.id
-
-// Category and Products: One-to-Many
 Ref: products.category_id > categories.id
-
-// Product and Images: One-to-Many
 Ref: product_images.product_id > products.id
-
-// Company and RFQs: One-to-Many
 Ref: rfqs.buyer_company_id > companies.id
-
-// RFQ and RFQ Items: One-to-Many
-Ref: rfq_items.rfq_id > rfqs.id
-
-// Product and RFQ Items: One-to-Many
-Ref: rfq_items.product_id > products.id
-
-// Companies and Conversations
+Ref: rfqs.product_id > products.id
 Ref: conversations.importer_company_id > companies.id
 Ref: conversations.exporter_company_id > companies.id
-
-// RFQ and Conversations
 Ref: conversations.rfq_id > rfqs.id
-
-// Conversation and Messages: One-to-Many
 Ref: messages.conversation_id > conversations.id
-
-// Company and Messages
 Ref: messages.sender_company_id > companies.id
-
-// Message and Attachments: One-to-Many
 Ref: message_attachments.message_id > messages.id

@@ -1,0 +1,106 @@
+
+Table accounts_user {
+  id bigint [pk, increment]
+  Note: 'Django Custom User Model - managed by Django migrations'
+}
+
+Table profiles {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  full_name varchar(100)
+  role varchar(20) [not null, note: 'importer or exporter']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table companies {
+  id bigint [pk, increment]
+  profile_id bigint [not null, unique]
+  company_name varchar(150) [not null]
+  country varchar(100)
+  address text
+  verification_status varchar(20)
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table categories {
+  id bigint [pk, increment]
+  name varchar(100) [not null, unique]
+  description text
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table products {
+  id bigint [pk, increment]
+  company_id bigint [not null]
+  category_id bigint [not null]
+  name varchar(150) [not null]
+  description text [not null]
+  price decimal(12,2) [not null, note: 'Must be >= 0']
+  currency varchar(10) [not null]
+  minimum_order_quantity int [not null, default: 1, note: 'Must be greater than zero']
+  available_quantity numeric [not null, default: 0, note: 'Must be >= 0']
+  measurement_unit varchar [not null]
+  is_available boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table product_images {
+  id bigint [pk, increment]
+  product_id bigint [not null]
+  storage_path text [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table rfqs {
+  id bigint [pk, increment]
+  buyer_company_id bigint [not null]
+  product_id bigint [not null]
+  title varchar(150) [not null]
+  description text
+  quantity int [not null, note: 'Must be greater than zero']
+  status varchar(20) [not null, note: 'Pending, Offers Received, Pending Review, Accepted, Closed']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table conversations {
+  id bigint [pk, increment]
+  importer_company_id bigint [not null]
+  exporter_company_id bigint [not null]
+  rfq_id bigint
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table messages {
+  id bigint [pk, increment]
+  conversation_id bigint [not null]
+  sender_company_id bigint [not null]
+  message_text text
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table message_attachments {
+  id bigint [pk, increment]
+  message_id bigint [not null]
+  file_name varchar(255) [not null]
+  storage_path text [not null]
+  file_type varchar(100)
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Ref: profiles.user_id - accounts_user.id
+Ref: companies.profile_id > profiles.id [delete: cascade]
+Ref: products.company_id > companies.id [delete: cascade]
+Ref: products.category_id > categories.id [delete: restrict]
+Ref: product_images.product_id > products.id [delete: cascade]
+Ref: rfqs.buyer_company_id > companies.id
+Ref: rfqs.product_id > products.id
+Ref: conversations.importer_company_id > companies.id
+Ref: conversations.exporter_company_id > companies.id
+Ref: conversations.rfq_id > rfqs.id [delete: set null]
+Ref: messages.conversation_id > conversations.id [delete: cascade]
+Ref: messages.sender_company_id > companies.id
+Ref: message_attachments.message_id > messages.id [delete: cascade]

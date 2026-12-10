@@ -60,7 +60,7 @@ Table rfqs {
   title varchar(150) [not null]
   description text
   quantity int [not null, note: 'Must be greater than zero']
-  status varchar(20) [not null, note: 'Pending, Offers Received, Pending Review, Accepted, Closed - confirm final values']
+  status varchar(20) [not null, note: 'Pending, Offers Received, Pending Review, Accepted, Closed']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 }
@@ -78,7 +78,7 @@ Table messages {
   id bigint [pk, increment]
   conversation_id bigint [not null]
   sender_company_id bigint [not null]
-  message_text text [not null]
+  message_text text
   created_at timestamptz [not null, default: `now()`]
 }
 

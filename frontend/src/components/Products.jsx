@@ -5,6 +5,13 @@ import Card from './ui/Card.jsx'
 import Input from './ui/Input.jsx'
 import ProductDetails from './ProductDetails.jsx'
 
+const MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
+const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+])
+
 function readImageAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -40,33 +47,47 @@ function Products({ userName, role }) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     const imageFile = formData.get('productImage')
-    const requiredTextFields = [
-      'name',
-      'description',
-      'category',
-      'price',
-      'currency',
-      'availableQuantity',
-      'measurementUnit',
-      'availability',
+    const requiredFields = [
+      ['name', 'Product Name'],
+      ['description', 'Description'],
+      ['category', 'Category'],
+      ['price', 'Price'],
+      ['currency', 'Currency'],
+      ['availableQuantity', 'Available Quantity'],
+      ['measurementUnit', 'Measurement Unit'],
+      ['availability', 'Product Availability'],
     ]
     const price = Number(formData.get('price'))
     const availableQuantity = Number(formData.get('availableQuantity'))
     const currency = String(formData.get('currency') || '').trim()
+    const availability = String(formData.get('availability') || '')
 
-    if (requiredTextFields.some((field) => !String(formData.get(field) || '').trim())) {
-      setAddProductError('Complete all required fields.')
+    const missingField = requiredFields.find(([field]) => (
+      !String(formData.get(field) || '').trim()
+    ))
+
+    if (missingField) {
+      setAddProductError(`${missingField[1]} is required.`)
       return
     }
 
-    if (!/^[A-Za-z]{3}$/.test(currency)) {
-      setAddProductError('Enter a three-letter currency code.')
+    if (currency !== 'USD') {
+      setAddProductError('Currency must be USD.')
       return
     }
 
-    if (!Number.isFinite(price) || price < 0
-      || !Number.isFinite(availableQuantity) || availableQuantity <= 0) {
-      setAddProductError('Enter a valid price and available quantity.')
+    if (!Number.isFinite(price) || price <= 0) {
+      setAddProductError('Price must be a valid number greater than 0.')
+      return
+    }
+
+    if (!Number.isFinite(availableQuantity) || availableQuantity <= 0) {
+      setAddProductError('Available Quantity must be a valid number greater than 0.')
+      return
+    }
+
+    if (!['Available', 'Unavailable'].includes(availability)) {
+      setAddProductError('Product Availability must be Available or Unavailable.')
       return
     }
 
@@ -75,8 +96,13 @@ function Products({ userName, role }) {
       return
     }
 
-    if (!imageFile.type.startsWith('image/')) {
-      setAddProductError('Choose a valid image file.')
+    if (!ALLOWED_PRODUCT_IMAGE_TYPES.has(imageFile.type)) {
+      setAddProductError('Product Image must be a JPG, PNG, or WebP file.')
+      return
+    }
+
+    if (imageFile.size > MAX_PRODUCT_IMAGE_SIZE) {
+      setAddProductError('Product Image must be 5 MB or smaller.')
       return
     }
 
@@ -96,7 +122,7 @@ function Products({ userName, role }) {
         currency: currency.toUpperCase(),
         availableQuantity,
         measurementUnit: String(formData.get('measurementUnit') || '').trim(),
-        availability: String(formData.get('availability') || ''),
+        availability,
         exporterName,
         exporterCountry,
         exporter: {
@@ -780,7 +806,6 @@ function Products({ userName, role }) {
                   name="price"
                   label="Price"
                   type="number"
-                  min="0"
                   step="any"
                   required
                 />
@@ -788,17 +813,15 @@ function Products({ userName, role }) {
                   id="add-product-currency"
                   name="currency"
                   label="Currency"
-                  defaultValue="USD"
-                  pattern="[A-Za-z]{3}"
-                  title="Enter a three-letter currency code."
-                  required
+                  type="text"
+                  value="USD"
+                  readOnly
                 />
                 <Input
                   id="add-product-quantity"
                   name="availableQuantity"
                   label="Available Quantity"
                   type="number"
-                  min="0.01"
                   step="any"
                   required
                 />
@@ -828,7 +851,7 @@ function Products({ userName, role }) {
                   name="productImage"
                   label="Product Image"
                   type="file"
-                  accept="image/*"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   required
                 />
               </div>

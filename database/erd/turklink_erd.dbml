@@ -1,12 +1,25 @@
 
+Project TurkLink {
+  database_type: 'PostgreSQL'
+  Note: 'ERD v0.3 - Updated to reflect Django Custom User Model'
+}
+
+// Django-managed table
+Table accounts_user {
+  id bigint [pk, increment, note: 'BigAutoField - managed by Django']
+}
+
+// User Profiles
 Table profiles {
-  id uuid [pk, note: 'User ID - Django relationship pending confirmation']
+  id uuid [pk, note: 'UUID Primary Key']
+  user_id bigint [not null, unique, note: 'One-to-One with accounts_user']
   full_name varchar(100)
-  role varchar(20) [not null, note: 'Allowed values: importer, exporter']
+  role varchar(20) [not null, note: 'importer or exporter']
   created_at timestamptz
   updated_at timestamptz
 }
 
+// Company Information
 Table companies {
   id uuid [pk]
   profile_id uuid [not null, unique]
@@ -17,6 +30,7 @@ Table companies {
   created_at timestamptz
 }
 
+// Product Categories
 Table categories {
   id uuid [pk]
   name varchar(100) [not null, unique]
@@ -24,6 +38,7 @@ Table categories {
   created_at timestamptz
 }
 
+// Products
 Table products {
   id uuid [pk]
   company_id uuid [not null]
@@ -37,6 +52,7 @@ Table products {
   updated_at timestamptz
 }
 
+// Product Images
 Table product_images {
   id uuid [pk]
   product_id uuid [not null]
@@ -44,6 +60,7 @@ Table product_images {
   created_at timestamptz
 }
 
+// Requests for Quotation
 Table rfqs {
   id uuid [pk]
   buyer_company_id uuid [not null]
@@ -54,15 +71,17 @@ Table rfqs {
   updated_at timestamptz
 }
 
+// RFQ Items
 Table rfq_items {
   id uuid [pk]
   rfq_id uuid [not null]
   product_id uuid
   description text [not null]
-  quantity integer [not null]
+  quantity integer [not null, note: 'Must be greater than 0']
   created_at timestamptz
 }
 
+// Conversations
 Table conversations {
   id uuid [pk]
   importer_company_id uuid [not null]
@@ -72,6 +91,7 @@ Table conversations {
   updated_at timestamptz
 }
 
+// Messages
 Table messages {
   id uuid [pk]
   conversation_id uuid [not null]
@@ -80,6 +100,7 @@ Table messages {
   created_at timestamptz
 }
 
+// Message Attachments
 Table message_attachments {
   id uuid [pk]
   message_id uuid [not null]
@@ -91,23 +112,42 @@ Table message_attachments {
 
 // Relationships
 
+// User and Profile: One-to-One
+Ref: profiles.user_id - accounts_user.id
+
+// Profile and Company: One-to-One
 Ref: companies.profile_id - profiles.id
 
+// Company and Products: One-to-Many
 Ref: products.company_id > companies.id
+
+// Category and Products: One-to-Many
 Ref: products.category_id > categories.id
 
+// Product and Images: One-to-Many
 Ref: product_images.product_id > products.id
 
+// Company and RFQs: One-to-Many
 Ref: rfqs.buyer_company_id > companies.id
 
+// RFQ and RFQ Items: One-to-Many
 Ref: rfq_items.rfq_id > rfqs.id
+
+// Product and RFQ Items: One-to-Many
 Ref: rfq_items.product_id > products.id
 
+// Companies and Conversations
 Ref: conversations.importer_company_id > companies.id
 Ref: conversations.exporter_company_id > companies.id
+
+// RFQ and Conversations
 Ref: conversations.rfq_id > rfqs.id
 
+// Conversation and Messages: One-to-Many
 Ref: messages.conversation_id > conversations.id
+
+// Company and Messages
 Ref: messages.sender_company_id > companies.id
 
+// Message and Attachments: One-to-Many
 Ref: message_attachments.message_id > messages.id

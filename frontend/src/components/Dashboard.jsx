@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
+import Products from './Products.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Input from './ui/Input.jsx'
@@ -20,23 +21,30 @@ function getCurrentDate() {
   return new Date()
 }
 
+const rfqImageById = {
+  'RFQ-1047': dashboardDemoData.suppliers.find((supplier) => supplier.imageType === 'textiles'),
+  'RFQ-1046': dashboardDemoData.suppliers.find((supplier) => supplier.imageType === 'packaging'),
+  'RFQ-1045': dashboardDemoData.suppliers.find((supplier) => supplier.imageType === 'gears'),
+}
+
+const dashboardNavigationItems = [
+  { label: 'Dashboard', icon: 'home', group: 'WORKSPACE' },
+  { label: 'Find Suppliers', icon: 'searchUser', group: 'WORKSPACE' },
+  { label: 'Products', icon: 'layers', group: 'WORKSPACE' },
+  { label: 'My RFQs', icon: 'document', group: 'WORKSPACE' },
+  { label: 'Messages', icon: 'message', group: 'WORKSPACE' },
+  { label: 'Settings', icon: 'settings', group: 'ACCOUNT' },
+]
+
+function getNavigationLabel(label, role) {
+  return role === 'Exporter' && label === 'Find Suppliers' ? 'Find Buyers' : label
+}
+
 function Sidebar({ role, currentPage, onNavigate }) {
-  const groups = [
-    {
-      title: 'WORKSPACE',
-      items: [
-        ['Dashboard', 'home'],
-        ['Find Suppliers', 'searchUser'],
-        ['Products', 'layers'],
-        ['My RFQs', 'document'],
-        ['Messages', 'message'],
-      ],
-    },
-    {
-      title: 'ACCOUNT',
-      items: [['Settings', 'settings']],
-    },
-  ]
+  const groups = ['WORKSPACE', 'ACCOUNT'].map((title) => ({
+    title,
+    items: dashboardNavigationItems.filter((item) => item.group === title),
+  }))
 
   return (
     <aside className="dashboard-sidebar">
@@ -48,8 +56,8 @@ function Sidebar({ role, currentPage, onNavigate }) {
         {groups.map((group) => (
           <div className="sidebar-group" key={group.title}>
             <p className="sidebar-group-title">{group.title}</p>
-            {group.items.map(([label, icon]) => {
-              const visibleLabel = role === 'Exporter' && label === 'Find Suppliers' ? 'Find Buyers' : label
+            {group.items.map(({ label, icon }) => {
+              const visibleLabel = getNavigationLabel(label, role)
 
               return (
                 <button
@@ -249,20 +257,29 @@ function DashboardHero({ greeting, firstName, role, date, onCreate }) {
   )
 }
 
-function RecommendedSuppliers({ role, suppliers }) {
+function FindSuppliersPage({ role, suppliers, searchValue, onSearchChange }) {
   return (
-    <section className="recommended-section">
+    <section className="find-suppliers-page">
       <div className="section-heading">
         <div>
-          <h2>{role === 'Exporter' ? 'Recommended Buyers' : 'Recommended Suppliers'}</h2>
-          <p>{role === 'Exporter' ? 'Turkish buyers that match your products.' : 'Curated Turkish suppliers that match your interests.'}</p>
+          <h1>{role === 'Exporter' ? 'Find Buyers' : 'Find Suppliers'}</h1>
+          <p>Search trade partners by name, location, or product category.</p>
         </div>
-        <button type="button">View All <Icon name="arrow" size={14} /></button>
       </div>
+      <label className="find-suppliers-search">
+        <Icon name="search" size={17} />
+        <input
+          type="search"
+          placeholder="Search suppliers..."
+          aria-label="Search suppliers by name, location, or category"
+          value={searchValue}
+          onChange={(event) => onSearchChange(event.target.value)}
+        />
+      </label>
       <div className="supplier-list">
         {suppliers.length > 0
           ? suppliers.map((supplier) => <SupplierCard key={supplier.name} supplier={supplier} />)
-          : <p className="empty-state">No suppliers match this search.</p>}
+          : <p className="empty-state" role="status">No suppliers match your search.</p>}
       </div>
     </section>
   )
@@ -327,37 +344,91 @@ function RecentRFQs({ role, rfqs, onViewAll, onSelect }) {
           )}
         </div>
       </div>
-      <div className="rfq-table-wrap">
-        <table className="rfq-table">
-          <thead>
-            <tr>
-              <th>RFQ #</th><th>Product</th><th>Category</th><th>Quantity</th>
-              <th>Status</th><th>Last Updated</th><th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredRFQs.map((rfq) => {
-              const statusLabel = rfq.status === 'Offers Received' ? `Offers Received (${rfq.offers})` : rfq.status
-              const actionLabel = rfq.status === 'Offers Received' ? 'Compare Offers' : 'View'
-              return (
-                <tr key={rfq.id}>
-                  <td><strong>{rfq.id}</strong></td>
-                  <td><span className="rfq-product"><ProductMark type={rfq.icon} />{rfq.product}</span></td>
-                  <td>{rfq.category}</td>
-                  <td>{rfq.quantity}</td>
-                  <td><span className={`rfq-status ${rfq.status.toLowerCase().replaceAll(' ', '-')}`}>{statusLabel}</span></td>
-                  <td>{rfq.date}</td>
-                  <td><button type="button" className="rfq-row-action" onClick={() => onSelect(rfq)}>{actionLabel}</button></td>
-                </tr>
-              )
-            })}
-            {filteredRFQs.length === 0 && (
-              <tr><td className="rfq-empty-row" colSpan="7">No RFQs match your search or filters.</td></tr>
-            )}
-          </tbody>
-        </table>
+      <div className="rfq-cards-grid">
+        {filteredRFQs.map((rfq) => {
+          return (
+            <RecentRFQCard key={rfq.id} rfq={rfq} onSelect={onSelect} />
+          )
+        })}
+        {filteredRFQs.length === 0 && (
+          <p className="rfq-cards-empty" role="status">No RFQs match your search or filters.</p>
+        )}
       </div>
     </section>
+  )
+}
+
+function RecentRFQCard({ rfq, onSelect }) {
+  const [imageUnavailable, setImageUnavailable] = useState(false)
+  const imageSupplier = rfqImageById[rfq.id]
+  const statusLabel = rfq.status === 'Offers Received' ? `Offers Received (${rfq.offers})` : rfq.status
+  const actionLabel = rfq.status === 'Offers Received' ? 'Compare Offers' : 'View'
+
+  return (
+    <Card as="article" className="rfq-card" padding="none">
+      <div className="rfq-card__image-wrap">
+        {imageSupplier?.image && !imageUnavailable ? (
+          <img
+            className="rfq-card__image"
+            src={imageSupplier.image}
+            alt={imageSupplier.imageAlt || rfq.product}
+            onError={() => setImageUnavailable(true)}
+          />
+        ) : (
+          <div className="rfq-card__image-fallback" role="img" aria-label={`${rfq.product} image unavailable`}>
+            <Icon name="box" size={28} />
+            <span>Image unavailable</span>
+          </div>
+        )}
+        {imageSupplier?.imageCredit && !imageUnavailable && (
+          <a
+            className="rfq-card__image-credit"
+            href={imageSupplier.imageCreditUrl}
+            target="_blank"
+            rel="noreferrer"
+            title={`Image credit: ${imageSupplier.imageCredit}`}
+          >
+            {imageSupplier.imageCredit}
+          </a>
+        )}
+      </div>
+      <div className="rfq-card__header">
+        <span className="rfq-card__id">{rfq.id}</span>
+        <span className={`rfq-status ${rfq.status.toLowerCase().replaceAll(' ', '-')}`}>
+          {statusLabel}
+        </span>
+      </div>
+      <div className="rfq-card__content">
+        <h3 className="rfq-card__product">
+          <ProductMark type={rfq.icon} />
+          <span>{rfq.product}</span>
+        </h3>
+        <dl className="rfq-card__details">
+          <div className="rfq-card__detail rfq-card__detail--wide">
+            <dt>Category</dt>
+            <dd>{rfq.category}</dd>
+          </div>
+          <div className="rfq-card__detail">
+            <dt>Quantity</dt>
+            <dd>{rfq.quantity}</dd>
+          </div>
+          <div className="rfq-card__detail">
+            <dt>Last Updated</dt>
+            <dd>{rfq.date}</dd>
+          </div>
+        </dl>
+      </div>
+      <div className="rfq-card__footer">
+        <Button
+          type="button"
+          variant="outline"
+          className="rfq-row-action"
+          onClick={() => onSelect(rfq)}
+        >
+          {actionLabel}
+        </Button>
+      </div>
+    </Card>
   )
 }
 
@@ -414,7 +485,7 @@ function Dashboard({ role, userName, onLogout }) {
         />
         <main className="dashboard-main">
           {currentPage === 'Dashboard' ? (
-            <>
+            <div className="dashboard-home">
               <DashboardHero
                 greeting={greeting}
                 firstName={firstName}
@@ -432,11 +503,17 @@ function Dashboard({ role, userName, onLogout }) {
                     onSelect={setSelectedRfq}
                   />
                 </div>
-                <aside className="dashboard-side-column">
-                  <RecommendedSuppliers role={role} suppliers={visibleSuppliers} />
-                </aside>
               </div>
-            </>
+            </div>
+          ) : currentPage === 'Products' ? (
+            <Products />
+          ) : currentPage === 'Find Suppliers' ? (
+            <FindSuppliersPage
+              role={role}
+              suppliers={visibleSuppliers}
+              searchValue={globalSearch}
+              onSearchChange={setGlobalSearch}
+            />
           ) : (
             <PlaceholderPage title={pageTitle} onBack={() => setCurrentPage('Dashboard')} />
           )}

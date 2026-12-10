@@ -506,7 +506,7 @@ function Dashboard({ role, userName, onLogout }) {
               </div>
             </div>
           ) : currentPage === 'Products' ? (
-            <Products />
+            <Products userName={userName} role={role} />
           ) : currentPage === 'Find Suppliers' ? (
             <FindSuppliersPage
               role={role}

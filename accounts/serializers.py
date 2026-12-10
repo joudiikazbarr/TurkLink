@@ -1,19 +1,17 @@
-from django.contrib.auth import authenticate
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from rest_framework import serializers
 
 User = get_user_model()
 
 
 class RegisterSerializer(serializers.ModelSerializer):
-
     full_name = serializers.CharField(
         source='first_name',
         write_only=True
     )
 
     email = serializers.EmailField(required=True)
-    
+
     password = serializers.CharField(
         write_only=True
     )
@@ -34,30 +32,28 @@ class RegisterSerializer(serializers.ModelSerializer):
             )
         return value
 
-def create(self, validated_data):
-    email = validated_data.pop('email')
-    password = validated_data.pop('password')
+    def create(self, validated_data):
+        email = validated_data.pop('email')
+        password = validated_data.pop('password')
 
-    user = User.objects.create_user(
-        username=email,
-        email=email,
-        password=password,
-        **validated_data
-    )
+        user = User.objects.create_user(
+            username=email,
+            email=email,
+            password=password,
+            **validated_data
+        )
 
-    return user
-
-
-    from django.contrib.auth import authenticate
+        return user
 
 
 class LoginSerializer(serializers.Serializer):
-
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
+
     role = serializers.ChoiceField(
         choices=User.Role.choices
     )
+
     remember_me = serializers.BooleanField(
         required=False,
         default=False
@@ -85,4 +81,4 @@ class LoginSerializer(serializers.Serializer):
             )
 
         attrs['user'] = user
-        return attrs  
+        return attrs

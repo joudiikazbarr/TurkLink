@@ -43,7 +43,7 @@ product data:
 
 1.  **Product ID**
     -   Meaning: Identifier for the product.
-    -   Proposed type: String or integer.
+    -   Proposed type: `BIGINT`.
     -   Purpose: Identifies the selected product.
 2.  **Product Name**
     -   Meaning: Name of the product.
@@ -68,13 +68,15 @@ product data:
     -   Purpose: Displays the product price.
 7.  **Currency**
     -   Meaning: Currency used for the price.
-    -   Proposed type: String or currency code.
-    -   Purpose: Makes the price currency clear.
+    -   Required value: `USD` only.
+    -   Data format: Fixed three-letter currency code.
+    -   Purpose: Makes the price currency clear and keeps product prices
+        consistent across the platform.
 8.  **Available Quantity**
     -   Meaning: Quantity currently available.
-    -   Proposed type: Integer or decimal, depending on the product
-        unit.
-    -   Purpose: Displays the available quantity.
+    -   Required type: Integer only. Decimal/fractional values must not
+        be accepted.
+    -   Purpose: Displays the available quantity as a whole number.
 9.  **Exporter Name**
     -   Meaning: Name of the exporter.
     -   Proposed type: String.
@@ -85,10 +87,12 @@ product data:
     -   Purpose: Shows the exporter's country.
 
 **Data-type note:** The field names above come from the teammate's
-implementation summary. The proposed types are suggestions for
-requirements documentation, not verified types from `productsData.js` or
-an approved database schema. They must be confirmed by the responsible
-frontend/backend/database team.
+implementation summary. The requirements for `Currency` and
+`Available Quantity` are confirmed for this task: `Currency` must be
+`USD` only, and `Available Quantity` must be an integer with no decimal
+values. Other proposed types are documentation suggestions, not verified
+types from `productsData.js` or an approved database schema; they should
+be confirmed by the responsible frontend/backend/database team.
 
 ## 5. Display Requirements
 
@@ -128,9 +132,17 @@ detail view should be confirmed against the implemented UI.
     provide the product data when integration is completed.
 
 The available information does not define API endpoints, response
-formats, database table/column names, validation rules, or data
-ownership. These details should be confirmed by the relevant backend and
-database tasks.
+formats, database table/column names, or data ownership. These details
+should be confirmed by the relevant backend and database tasks.
+
+For the product display requirements, the following field constraints
+must be followed:
+- `Currency` must be `USD` only; other currency values must not be accepted.
+- `Available Quantity` must be an integer; decimal/fractional values must
+  not be accepted.
+
+These are documented requirements. This document does not claim that
+frontend or backend validation has already been implemented.
 
 ## 7. Importer Actions
 
@@ -157,11 +169,13 @@ These activities should remain with their respective tasks.
 The following details are not specified in the information currently
 available: - Which exact fields appear on each product listing card. -
 Which fields are displayed only in the product detail view. - The actual
-data types and formats used in `productsData.js`. - The approved format
-for currency and the unit used for available quantity. - The backend API
-response structure and database field mapping. - Whether product
-availability is represented by a separate status field; no such field
-was included in the supplied summary.
+stored values currently used in `productsData.js` (the required currency
+and quantity constraints are defined in this document, but the current
+implementation has not been independently inspected). - The unit used
+for available quantity. - The backend API response structure and
+database field mapping. - Whether product availability is represented
+by a separate status field; no such field was included in the supplied
+summary.
 
 These points are recorded for coordination and should not be treated as
 confirmed requirements or existing implementation behavior.

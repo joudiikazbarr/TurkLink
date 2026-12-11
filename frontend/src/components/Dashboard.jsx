@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
 import Products from './Products.jsx'
+import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Input from './ui/Input.jsx'
@@ -100,6 +101,7 @@ function Sidebar({ role, currentPage, onNavigate }) {
 
 function Topbar({
   onLogout,
+  isSigningOut,
   userName,
   role,
   searchValue,
@@ -166,7 +168,15 @@ function Topbar({
                 <span>{roleTitle}</span>
               </div>
               <button type="button" role="menuitem">Profile</button>
-              <button type="button" role="menuitem" onClick={onLogout}>Log out</button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onLogout}
+                disabled={isSigningOut}
+                aria-busy={isSigningOut}
+              >
+                {isSigningOut ? 'Signing out…' : 'Log out'}
+              </button>
             </div>
           )}
         </div>
@@ -432,7 +442,7 @@ function RecentRFQCard({ rfq, onSelect }) {
   )
 }
 
-function Dashboard({ role, userName, onLogout }) {
+function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError = '' }) {
   const [rfqOpen, setRfqOpen] = useState(false)
   const [selectedRfq, setSelectedRfq] = useState(null)
   const [greeting, setGreeting] = useState(getTimeGreeting)
@@ -476,6 +486,7 @@ function Dashboard({ role, userName, onLogout }) {
       <div className="dashboard-shell">
         <Topbar
           onLogout={onLogout}
+          isSigningOut={isSigningOut}
           userName={userName}
           role={role}
           searchValue={globalSearch}
@@ -483,6 +494,11 @@ function Dashboard({ role, userName, onLogout }) {
           searchScope={searchScope}
           onSearchScopeChange={setSearchScope}
         />
+        {logoutError && (
+          <Alert variant="error" className="dashboard-logout-error">
+            {logoutError}
+          </Alert>
+        )}
         <main className="dashboard-main">
           {currentPage === 'Dashboard' ? (
             <div className="dashboard-home">

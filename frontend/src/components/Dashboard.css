@@ -788,3 +788,14 @@
   .dashboard-welcome h1 { font-size:18px; }
   .hero-role-tag { font-size:7px; }
 }
+
+/* Fixed so it stays visible however far the page is scrolled: sign-out is
+   started from the sticky top bar, so the user may be anywhere on the page. */
+.dashboard-logout-error {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  max-width: min(420px, calc(100vw - 48px));
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+}

@@ -321,3 +321,9 @@ button {
     display: none;
   }
 }
+
+.session-check {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+}

@@ -34,8 +34,8 @@ The supplied Product Details screenshots show the following product information:
 | Description | Display a description of the product. | Visible in the supplied Product Details screenshots. |
 | Product Image | Display the product image. | Visible in the supplied Product Details screenshots. |
 | Price | Display the product price. | Visible in the supplied Product Details screenshots. |
-| Currency | Display the currency associated with the price. The examples show USD. | Visible in the supplied Product Details screenshots. |
-| Available Quantity | Display the available quantity. | Visible in the supplied Product Details screenshots. |
+| Currency | Display USD only. The currency value must be fixed to the USD currency code; other currencies are not permitted for this requirement. | Required by the review feedback. |
+| Available Quantity | Display the available quantity as an integer only. Decimal/fractional values are not permitted. | Required by the review feedback. |
 
 The screenshots show these sample products:
 - Premium Cotton Fabric
@@ -78,12 +78,12 @@ These are frontend demonstration examples. The supplied material does not define
 ## 6. Price-Request and Chat Entry-Point Data Context
 
 The parent story requires the user to access:
-- **Request a Price:** an entry point to start a price request in the context of the selected product and its exporter.
-- **Chat with Exporter:** an entry point to start a conversation with the exporter associated with the selected product.
+- **Request a Price:** an entry point to start a price request in the context of the selected product and its exporter. Each Price Request must be associated with exactly one product; a single request must not cover multiple products.
+- **Chat with Exporter:** an entry point to start a conversation with the exporter associated with the selected product. A user must be able to start a conversation without first creating a Price Request. Conversations are independent of Price Requests, and creating a Price Request is not a prerequisite for starting or maintaining a conversation.
 
 The teammate's implementation summary reports that both entry points and a basic Conversation UI have been added on the frontend using local React state. It also states that backend integration, permanent data storage, and actual message delivery are not implemented.
 
-For this task, the data requirement is that the entry points have the correct selected-product and associated-exporter context. The detailed request workflow, message-delivery behavior, and backend implementation are outside this task's scope.
+For this task, the data requirements are that the entry points have the correct selected-product and associated-exporter context, each Price Request refers to one product only, and chat can be initiated independently of the Price Request workflow. The detailed request workflow, message-delivery behavior, and backend implementation are outside this task's scope.
 
 ## 7. Current Implementation Context
 
@@ -106,7 +106,7 @@ The supplied material does not provide enough information to finalize the follow
 3. Whether the supplier image represents a company logo, a company photo, or another representative image.
 4. Whether rating, review count, lead time, and verification status should appear on the Exporter Profile itself or only in the supplier listing.
 5. The backend/API field names and the identifier or relationship used to associate a product with its exporter.
-6. Whether the price-request and chat entry points need the product identifier, exporter identifier, or both in their eventual workflow.
+6. The exact backend/API identifiers used to associate a single product with each Price Request and to identify the exporter in a conversation. The requirement that each Price Request is for one product, and that conversations are independent of Price Requests, is defined in Section 6.
 
 These are open confirmation points. No unsupported field definitions, data types, database schema, or API contract are assumed.
 
@@ -127,6 +127,9 @@ The JN-147 requirements document:
 - Records the supplier/company information present in the supplied supplier listing and demo data, while distinguishing it from the Exporter Profile fields that still need confirmation.
 - States the requirement to show the exporter associated with the selected product.
 - Documents the product/exporter context required by the Request a Price and Chat with Exporter entry points.
+- Specifies USD as the only permitted currency and Integer as the only permitted type for Available Quantity.
+- Requires each Price Request to be associated with exactly one product.
+- Specifies that conversations can be started without a Price Request and remain independent of Price Requests.
 - Separates supplied implementation information from unresolved team decisions.
 
 This deliverable is requirements documentation only. No source code, UI, backend, API, or database changes are included.

@@ -141,3 +141,12 @@ REST_FRAMEWORK = {
         'rest_framework.authentication.SessionAuthentication',
     ],
 }
+
+
+# Vite dev server (frontend/vite.config.js proxies /api to Django).
+# The proxy rewrites Host but keeps the browser's Origin, so Django
+# must trust the Vite origin for CSRF-protected requests.
+CSRF_TRUSTED_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]

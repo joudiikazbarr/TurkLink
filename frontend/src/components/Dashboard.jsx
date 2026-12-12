@@ -18,14 +18,12 @@ function getTimeGreeting() {
   return 'Good evening'
 }
 
-function getCurrentDate() {
-  return new Date()
-}
-
 const rfqImageById = {
   'RFQ-1047': dashboardDemoData.suppliers.find((supplier) => supplier.imageType === 'textiles'),
   'RFQ-1046': dashboardDemoData.suppliers.find((supplier) => supplier.imageType === 'packaging'),
   'RFQ-1045': dashboardDemoData.suppliers.find((supplier) => supplier.imageType === 'gears'),
+  'RFQ-1044': dashboardDemoData.suppliers.find((supplier) => supplier.imageType === 'textiles'),
+  'RFQ-1043': dashboardDemoData.suppliers.find((supplier) => supplier.imageType === 'packaging'),
 }
 
 const dashboardNavigationItems = [
@@ -80,21 +78,6 @@ function Sidebar({ role, currentPage, onNavigate }) {
         ))}
       </nav>
 
-      <div className="sidebar-art" aria-hidden="true">
-        <svg viewBox="0 0 260 150">
-          <g fill="#f3bec4">
-            <path d="M15 118h230v8H15zM30 126h200v7H30z" />
-            <path d="M38 70l55-17 2 64H38zM49 73l32-8 1 14H49zM49 92h32v12H49z" />
-            <path d="M82 87h76v27H82zM93 93h17v21H93zM118 93h17v21h-17zM143 93h6v21h-6z" />
-            <path d="M158 76l52-17 18 52h-70zM171 78l31-9 8 31h-39z" />
-            <path d="M22 111h196l-18 18H39z" />
-          </g>
-          <g fill="#c71f37">
-            <path d="M38 70h57v3H38zM82 87h76v4H82zM158 76h70v4h-70z" />
-            <circle cx="58" cy="82" r="4" fill="#fff" /><circle cx="67" cy="82" r="4" fill="#fff" />
-          </g>
-        </svg>
-      </div>
     </aside>
   )
 }
@@ -245,24 +228,47 @@ function PlaceholderPage({ title, onBack }) {
   )
 }
 
-function DashboardHero({ greeting, firstName, role, date, onCreate }) {
+function DashboardHero({ greeting, firstName, role }) {
   return (
     <section className="dashboard-welcome" aria-labelledby="dashboard-greeting">
       <div className="hero-copy">
-        <div className="hero-title-row">
-          <h1 id="dashboard-greeting">Welcome back, <span>{firstName}</span></h1>
-          <span className="hero-role-tag">TurkLink {role === 'Exporter' ? 'Seller' : 'Buyer'}</span>
-        </div>
-        <p><Icon name="calendar" size={15} />{greeting}<span className="hero-date-divider">·</span>{date}<span className="hero-date-divider">·</span>{role === 'Exporter' ? 'Grow your export opportunities' : 'Your procurement workspace'}</p>
-        <div className="quick-status" aria-label="Quick status">
-          <span className="quick-status-label">Quick status</span>
-          <span className="quick-status-pill pending"><span />Pending</span>
-        </div>
+        <h1 id="dashboard-greeting">{greeting}, <span>{firstName}</span> <span className="welcome-wave" aria-hidden="true">👋</span></h1>
+        <p>{role === 'Exporter' ? "Here's an overview of your export activity." : "Here's an overview of your procurement activity."}</p>
       </div>
-      <Button type="button" variant="secondary" className="create-rfq" onClick={onCreate}>
-        <Icon name="plus" size={18} />
-        {role === 'Exporter' ? 'New Offer' : 'New RFQ'}
-      </Button>
+      <span className="hero-role-tag">TurkLink {role === 'Exporter' ? 'Seller' : 'Buyer'}</span>
+    </section>
+  )
+}
+
+function QuickStatus({ rfqs }) {
+  const metrics = [
+    { label: 'Total RFQs', value: rfqs.length, icon: 'document', tone: 'red' },
+    {
+      label: 'Offers Received',
+      value: rfqs.reduce((total, rfq) => total + (rfq.status === 'Offers Received' ? rfq.offers : 0), 0),
+      icon: 'layers',
+      tone: 'green',
+    },
+    {
+      label: 'Pending Review',
+      value: rfqs.filter((rfq) => rfq.status === 'Pending Review').length,
+      icon: 'clock',
+      tone: 'yellow',
+    },
+  ]
+
+  return (
+    <section className="quick-status-grid" aria-label="Quick status">
+      {metrics.map((metric) => (
+        <article className={`quick-status-card ${metric.tone}`} key={metric.label}>
+          <span className="quick-status-icon"><Icon name={metric.icon} size={26} /></span>
+          <span className="quick-status-copy">
+            <strong>{metric.value}</strong>
+            <span>{metric.label}</span>
+          </span>
+          <Icon name="chevron" size={18} />
+        </article>
+      ))}
     </section>
   )
 }
@@ -295,7 +301,7 @@ function FindSuppliersPage({ role, suppliers, searchValue, onSearchChange }) {
   )
 }
 
-function RecentRFQs({ role, rfqs, onViewAll, onSelect }) {
+function RecentRFQs({ rfqs, onViewAll, onSelect }) {
   const [query, setQuery] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
   const [statusFilter, setStatusFilter] = useState('all')
@@ -304,15 +310,23 @@ function RecentRFQs({ role, rfqs, onViewAll, onSelect }) {
     return searchableText.includes(query.trim().toLocaleLowerCase())
       && (statusFilter === 'all' || rfq.status === statusFilter)
   })
+  const usedImageSources = new Set()
+  const imageSupplierByRfqId = new Map()
+  filteredRFQs.forEach((rfq) => {
+    const imageSupplier = rfqImageById[rfq.id]
+    if (imageSupplier?.image && !usedImageSources.has(imageSupplier.image)) {
+      usedImageSources.add(imageSupplier.image)
+      imageSupplierByRfqId.set(rfq.id, imageSupplier)
+    }
+  })
 
   return (
     <section className="recent-rfq-section">
       <div className="section-heading rfq-section-heading">
         <div>
-          <h2>{role === 'Exporter' ? 'Recent Opportunities' : 'Recent RFQs'}</h2>
-          <p>Your latest requests and their current status.</p>
+          <h2>Recent RFQs</h2>
         </div>
-        <button type="button" className="view-rfq-link" onClick={onViewAll}>View RFQ <Icon name="arrow" size={15} /></button>
+        <button type="button" className="view-rfq-link" onClick={onViewAll}>View All RFQs <Icon name="arrow" size={15} /></button>
       </div>
       <div className="rfq-toolbar">
         <label className="rfq-local-search">
@@ -345,6 +359,7 @@ function RecentRFQs({ role, rfqs, onViewAll, onSelect }) {
                 }}
               >
                 <option value="all">All statuses</option>
+                <option value="Pending">Pending</option>
                 <option value="Offers Received">Offers Received</option>
                 <option value="Pending Review">Pending Review</option>
                 <option value="Accepted">Accepted</option>
@@ -354,91 +369,106 @@ function RecentRFQs({ role, rfqs, onViewAll, onSelect }) {
           )}
         </div>
       </div>
-      <div className="rfq-cards-grid">
-        {filteredRFQs.map((rfq) => {
-          return (
-            <RecentRFQCard key={rfq.id} rfq={rfq} onSelect={onSelect} />
-          )
-        })}
-        {filteredRFQs.length === 0 && (
-          <p className="rfq-cards-empty" role="status">No RFQs match your search or filters.</p>
-        )}
+      <div className="rfq-table-wrap">
+        <table className="rfq-table">
+          <thead>
+            <tr>
+              <th scope="col">Product</th>
+              <th scope="col">RFQ ID</th>
+              <th scope="col">Category</th>
+              <th scope="col">Quantity</th>
+              <th scope="col">Last Updated</th>
+              <th scope="col">Status</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredRFQs.map((rfq) => (
+              <RecentRFQRow
+                key={rfq.id}
+                rfq={rfq}
+                imageSupplier={imageSupplierByRfqId.get(rfq.id)}
+                onSelect={onSelect}
+              />
+            ))}
+            {filteredRFQs.length === 0 && (
+              <tr><td className="rfq-table-empty" colSpan="7">No RFQs match your search or filters.</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </section>
   )
 }
 
-function RecentRFQCard({ rfq, onSelect }) {
+function RecentRFQRow({ rfq, imageSupplier, onSelect }) {
   const [imageUnavailable, setImageUnavailable] = useState(false)
-  const imageSupplier = rfqImageById[rfq.id]
-  const statusLabel = rfq.status === 'Offers Received' ? `Offers Received (${rfq.offers})` : rfq.status
-  const actionLabel = rfq.status === 'Offers Received' ? 'Compare Offers' : 'View'
 
   return (
-    <Card as="article" className="rfq-card" padding="none">
-      <div className="rfq-card__image-wrap">
-        {imageSupplier?.image && !imageUnavailable ? (
-          <img
-            className="rfq-card__image"
-            src={imageSupplier.image}
-            alt={imageSupplier.imageAlt || rfq.product}
-            onError={() => setImageUnavailable(true)}
-          />
-        ) : (
-          <div className="rfq-card__image-fallback" role="img" aria-label={`${rfq.product} image unavailable`}>
-            <Icon name="box" size={28} />
-            <span>Image unavailable</span>
-          </div>
-        )}
-        {imageSupplier?.imageCredit && !imageUnavailable && (
-          <a
-            className="rfq-card__image-credit"
-            href={imageSupplier.imageCreditUrl}
-            target="_blank"
-            rel="noreferrer"
-            title={`Image credit: ${imageSupplier.imageCredit}`}
-          >
-            {imageSupplier.imageCredit}
-          </a>
-        )}
-      </div>
-      <div className="rfq-card__header">
-        <span className="rfq-card__id">{rfq.id}</span>
-        <span className={`rfq-status ${rfq.status.toLowerCase().replaceAll(' ', '-')}`}>
-          {statusLabel}
-        </span>
-      </div>
-      <div className="rfq-card__content">
-        <h3 className="rfq-card__product">
-          <ProductMark type={rfq.icon} />
-          <span>{rfq.product}</span>
-        </h3>
-        <dl className="rfq-card__details">
-          <div className="rfq-card__detail rfq-card__detail--wide">
-            <dt>Category</dt>
-            <dd>{rfq.category}</dd>
-          </div>
-          <div className="rfq-card__detail">
-            <dt>Quantity</dt>
-            <dd>{rfq.quantity}</dd>
-          </div>
-          <div className="rfq-card__detail">
-            <dt>Last Updated</dt>
-            <dd>{rfq.date}</dd>
-          </div>
-        </dl>
-      </div>
-      <div className="rfq-card__footer">
-        <Button
-          type="button"
-          variant="outline"
-          className="rfq-row-action"
-          onClick={() => onSelect(rfq)}
-        >
-          {actionLabel}
+    <tr>
+      <td>
+        <div className="rfq-table-product">
+          {imageSupplier?.image && !imageUnavailable ? (
+            <img
+              className="rfq-table-thumbnail"
+              src={imageSupplier.image}
+              alt=""
+              onError={() => setImageUnavailable(true)}
+            />
+          ) : (
+            <span className="rfq-table-thumbnail-fallback" aria-hidden="true">
+              <ProductMark type={rfq.icon} />
+            </span>
+          )}
+          <strong>{rfq.product}</strong>
+        </div>
+      </td>
+      <td className="rfq-table-id">{rfq.id}</td>
+      <td>{rfq.category}</td>
+      <td>{rfq.quantity}</td>
+      <td>{rfq.date}</td>
+      <td><span className={`rfq-status ${rfq.status.toLowerCase().replaceAll(' ', '-')}`}>{rfq.status}</span></td>
+      <td>
+        <Button type="button" variant="outline" className="rfq-row-action" onClick={() => onSelect(rfq)}>
+          View
         </Button>
+      </td>
+    </tr>
+  )
+}
+
+function QuickActions({ role, onFindSuppliers, onCreate }) {
+  const actions = [
+    {
+      title: role === 'Exporter' ? 'Find Buyers' : 'Find Suppliers',
+      description: 'Discover and connect with verified trade partners.',
+      icon: 'searchUser',
+      onClick: onFindSuppliers,
+    },
+    {
+      title: role === 'Exporter' ? 'Create Offer' : 'Create RFQ',
+      description: role === 'Exporter' ? 'Share an offer with importers.' : 'Request a quotation for your products.',
+      icon: 'plus',
+      onClick: onCreate,
+    },
+  ]
+
+  return (
+    <section className="quick-actions-section" aria-labelledby="quick-actions-title">
+      <h2 id="quick-actions-title">Quick Actions</h2>
+      <div className="quick-actions-grid">
+        {actions.map((action) => (
+          <button type="button" className="quick-action-card" key={action.title} onClick={action.onClick}>
+            <span className="quick-action-icon"><Icon name={action.icon} size={28} /></span>
+            <span className="quick-action-copy">
+              <strong>{action.title}</strong>
+              <span>{action.description}</span>
+            </span>
+            <Icon name="chevron" size={20} />
+          </button>
+        ))}
       </div>
-    </Card>
+    </section>
   )
 }
 
@@ -447,7 +477,6 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
   const [selectedRfq, setSelectedRfq] = useState(null)
   const [greeting, setGreeting] = useState(getTimeGreeting)
   const [currentPage, setCurrentPage] = useState('Dashboard')
-  const [currentDate, setCurrentDate] = useState(getCurrentDate)
   const [globalSearch, setGlobalSearch] = useState('')
   const [searchScope, setSearchScope] = useState('all')
   const firstName = userName.trim().split(/\s+/)[0]
@@ -458,18 +487,11 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
   useEffect(() => {
     const greetingTimer = window.setInterval(() => {
       setGreeting(getTimeGreeting())
-      setCurrentDate(new Date())
     }, 60_000)
 
     return () => window.clearInterval(greetingTimer)
   }, [])
 
-  const formattedDate = new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(currentDate)
   const searchTerm = globalSearch.trim().toLocaleLowerCase()
   const visibleSuppliers = dashboardDemoData.suppliers.filter((supplier) => (
     (searchScope === 'all' || searchScope === 'suppliers')
@@ -502,24 +524,18 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
         <main className="dashboard-main">
           {currentPage === 'Dashboard' ? (
             <div className="dashboard-home">
-              <DashboardHero
-                greeting={greeting}
-                firstName={firstName}
+              <DashboardHero greeting={greeting} firstName={firstName} role={role} />
+              <QuickStatus rfqs={dashboardDemoData.rfqs} />
+              <RecentRFQs
+                rfqs={visibleRFQs}
+                onViewAll={() => setCurrentPage('My RFQs')}
+                onSelect={setSelectedRfq}
+              />
+              <QuickActions
                 role={role}
-                date={formattedDate}
+                onFindSuppliers={() => setCurrentPage('Find Suppliers')}
                 onCreate={() => setRfqOpen(true)}
               />
-
-              <div className="dashboard-content-grid">
-                <div className="dashboard-primary">
-                  <RecentRFQs
-                    role={role}
-                    rfqs={visibleRFQs}
-                    onViewAll={() => setCurrentPage('My RFQs')}
-                    onSelect={setSelectedRfq}
-                  />
-                </div>
-              </div>
             </div>
           ) : currentPage === 'Products' ? (
             <Products userName={userName} role={role} />

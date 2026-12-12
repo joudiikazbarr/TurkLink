@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import BrandLogo from './components/BrandLogo.jsx'
 import Dashboard from './components/Dashboard.jsx'
@@ -6,7 +6,13 @@ import Alert from './components/ui/Alert.jsx'
 import Button from './components/ui/Button.jsx'
 import Footer from './components/ui/Footer.jsx'
 import Input from './components/ui/Input.jsx'
-import { login, register } from './services/authService.js'
+import Spinner from './components/ui/Spinner.jsx'
+import {
+  getSession,
+  login,
+  logout,
+  register,
+} from './services/authService.js'
 
 function getNameFromEmail(email) {
   const emailName = email.trim().split('@')[0].split(/[._+-]/)[0]
@@ -14,6 +20,14 @@ function getNameFromEmail(email) {
   if (!emailName) return email.trim()
 
   return `${emailName.charAt(0).toUpperCase()}${emailName.slice(1)}`
+}
+
+function getDisplayName(user) {
+  return user.full_name?.trim() || getNameFromEmail(user.email || '')
+}
+
+function getRoleLabel(role) {
+  return role?.toLowerCase() === 'exporter' ? 'Exporter' : 'Importer'
 }
 
 function App() {
@@ -28,8 +42,39 @@ function App() {
   const [registrationMessage, setRegistrationMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
+  const [isSigningOut, setIsSigningOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
 
   const isLogin = mode === 'login'
+
+  function showDashboard(user) {
+    setUserName(getDisplayName(user))
+    setRole(getRoleLabel(user.role))
+    setPage('dashboard')
+  }
+
+  // Restore a signed-in user after a refresh or in a new tab. The Django
+  // session cookie is HttpOnly, so only the server can say whether it is
+  // still valid; nothing about the session is kept in browser storage.
+  useEffect(() => {
+    let cancelled = false
+
+    getSession()
+      .then((user) => {
+        if (!cancelled && user) showDashboard(user)
+      })
+      .catch(() => {
+        // Server unreachable: fall back to the sign-in page.
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingSession(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -49,17 +94,8 @@ function App() {
           rememberMe,
         })
 
-        setUserName(getNameFromEmail(submittedEmail))
-
-        if (response.role) {
-          setRole(
-            response.role.toLowerCase() === 'exporter'
-              ? 'Exporter'
-              : 'Importer'
-          )
-        }
-
-        setPage('dashboard')
+        setPassword('')
+        showDashboard({ email: submittedEmail, role, ...response })
       } else {
         await register({
           fullName: fullName.trim(),
@@ -82,12 +118,40 @@ function App() {
     }
   }
 
-  function handleLogout() {
-    // Local UI logout only. A backend logout endpoint is still pending.
+  // Clear everything the signed-in user left in memory. Dashboard state
+  // (search, open RFQs, drafts) is discarded when the Dashboard unmounts.
+  function clearSessionState() {
     setMode('login')
+    setRole('Importer')
+    setRememberMe(false)
+    setEmail('')
     setPassword('')
+    setFullName('')
     setUserName('')
+    setRegistrationMessage('')
+    setErrorMessage('')
+    setLogoutError('')
     setPage('auth')
+  }
+
+  async function handleLogout() {
+    if (isSigningOut) return
+
+    setIsSigningOut(true)
+    setLogoutError('')
+
+    try {
+      // End the session on the server first: if that fails the session
+      // cookie is still valid, so the user must not be shown as signed out.
+      await logout()
+      clearSessionState()
+    } catch {
+      setLogoutError(
+        'We could not sign you out. Check your connection and try again.'
+      )
+    } finally {
+      setIsSigningOut(false)
+    }
   }
 
   function switchMode(nextMode) {
@@ -98,12 +162,22 @@ function App() {
     setRegistrationMessage('')
   }
 
+  if (isCheckingSession) {
+    return (
+      <div className="session-check">
+        <Spinner label="Checking your session" />
+      </div>
+    )
+  }
+
   if (page === 'dashboard') {
     return (
       <Dashboard
         role={role}
         userName={userName}
         onLogout={handleLogout}
+        isSigningOut={isSigningOut}
+        logoutError={logoutError}
       />
     )
   }

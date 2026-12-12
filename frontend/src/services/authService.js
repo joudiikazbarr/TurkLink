@@ -1,7 +1,106 @@
-export function getCsrfToken() {
-  const csrfCookie = document.cookie
-    .split('; ')
-    .find((cookie) => cookie.startsWith('csrftoken='))
+const API_BASE_URL = '/api/v1/auth'
 
-  return csrfCookie ? decodeURIComponent(csrfCookie.split('=').slice(1).join('=')) : null
+// Read Django's CSRF token from the browser cookies.
+export function getCsrfToken() {
+  const cookie = document.cookie
+    .split('; ')
+    .find((row) => row.startsWith('csrftoken='))
+
+  return cookie ? decodeURIComponent(cookie.split('=').slice(1).join('=')) : null
+}
+
+// Error carrying the HTTP status, so callers can tell
+// "not signed in" (401) apart from other failures.
+export class AuthError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.name = 'AuthError'
+    this.status = status
+  }
+}
+
+// Send requests to Django.
+async function authRequest(endpoint, options = {}) {
+  const csrfToken = getCsrfToken()
+
+  const headers = {
+    'Content-Type': 'application/json',
+    ...options.headers,
+  }
+
+  if (csrfToken && options.method !== 'GET') {
+    headers['X-CSRFToken'] = csrfToken
+  }
+
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers,
+    credentials: 'include',
+  })
+
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    throw new AuthError(
+      data.detail ||
+      data.non_field_errors?.[0] ||
+      data.email?.[0] ||
+      data.password?.[0] ||
+      data.role?.[0] ||
+      'Something went wrong. Please try again.',
+      response.status
+    )
+  }
+
+  return data
+}
+
+// Register a new account.
+export function register({ fullName, email, password, role }) {
+  return authRequest('/register/', {
+    method: 'POST',
+    body: JSON.stringify({
+      full_name: fullName,
+      email,
+      password,
+      role: role.toLowerCase(),
+    }),
+  })
+}
+
+// Log in an existing account.
+export function login({ email, password, role, rememberMe }) {
+  return authRequest('/login/', {
+    method: 'POST',
+    body: JSON.stringify({
+      email,
+      password,
+      role: role.toLowerCase(),
+      remember_me: rememberMe,
+    }),
+  })
+}
+
+// Return the signed-in user ({ email, role, full_name }) if the browser
+// holds a valid Django session, or null when signed out. Also makes Django
+// set the CSRF cookie needed by the login and logout requests.
+export async function getSession() {
+  try {
+    return await authRequest('/session/', { method: 'GET' })
+  } catch (error) {
+    if (error.status === 401) return null
+    throw error
+  }
+}
+
+// End the session on the server. A 401 means the session had already ended
+// (expired, or signed out in another tab), which counts as success. Any other
+// failure (such as a 403 CSRF rejection) is thrown: the session may be alive.
+export async function logout() {
+  try {
+    await authRequest('/logout/', { method: 'POST' })
+  } catch (error) {
+    if (error.status === 401) return
+    throw error
+  }
 }

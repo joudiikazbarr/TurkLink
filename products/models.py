@@ -1,0 +1,189 @@
+from django.conf import settings
+from django.contrib.postgres.fields import ArrayField
+from django.db import models
+from django.db.models.functions import Now
+
+
+class Profile(models.Model):
+    id = models.BigAutoField(primary_key=True)
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.DO_NOTHING,
+        db_column='user_id'
+    )
+
+    full_name = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
+
+    role = models.CharField(max_length=20)
+
+    phone_number = models.CharField(
+        max_length=30,
+        blank=True,
+        null=True
+    )
+
+    preferred_language = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True
+    )
+
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'profiles'
+
+
+class Company(models.Model):
+    id = models.BigAutoField(primary_key=True)
+
+    profile = models.OneToOneField(
+        Profile,
+        on_delete=models.DB_CASCADE,
+        db_column='profile_id'
+    )
+
+    company_name = models.CharField(max_length=150)
+
+    country = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
+
+    address = models.TextField(
+        blank=True,
+        null=True
+    )
+
+    verification_status = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True
+    )
+
+    logo_path = models.TextField(
+        blank=True,
+        null=True
+    )
+
+    description = models.TextField(
+        blank=True,
+        null=True
+    )
+
+    business_type = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
+
+    industry = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
+
+    year_established = models.IntegerField(
+        blank=True,
+        null=True
+    )
+
+    website = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True
+    )
+
+    tax_id = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
+
+    export_countries = ArrayField(
+        base_field=models.TextField(),
+        blank=True,
+        null=True
+    )
+
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'companies'
+
+
+class Category(models.Model):
+    id = models.BigAutoField(primary_key=True)
+
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(
+        blank=True,
+        null=True
+    )
+
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'categories'
+
+
+class Product(models.Model):
+    id = models.BigAutoField(primary_key=True)
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.DB_CASCADE,
+        db_column='company_id'
+    )
+
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.DO_NOTHING,
+        db_column='category_id'
+    )
+
+    name = models.CharField(max_length=150)
+    description = models.TextField()
+    price = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=10)
+    available_quantity = models.DecimalField(
+        max_digits=20,
+        decimal_places=0
+    )
+    measurement_unit = models.TextField()
+    is_available = models.BooleanField()
+
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'products'
+
+
+class ProductImage(models.Model):
+    id = models.BigAutoField(primary_key=True)
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.DB_CASCADE,
+        db_column='product_id'
+    )
+
+    storage_path = models.TextField()
+
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'product_images'

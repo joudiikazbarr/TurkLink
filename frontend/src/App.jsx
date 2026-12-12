@@ -1,5 +1,4 @@
-
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import BrandLogo from './components/BrandLogo.jsx'
 import Dashboard from './components/Dashboard.jsx'
@@ -7,16 +6,28 @@ import Alert from './components/ui/Alert.jsx'
 import Button from './components/ui/Button.jsx'
 import Footer from './components/ui/Footer.jsx'
 import Input from './components/ui/Input.jsx'
-
-function getAccountStorageKey(email) {
-  return `turklink.account.${email.trim().toLowerCase()}`
-}
+import Spinner from './components/ui/Spinner.jsx'
+import {
+  getSession,
+  login,
+  logout,
+  register,
+} from './services/authService.js'
 
 function getNameFromEmail(email) {
   const emailName = email.trim().split('@')[0].split(/[._+-]/)[0]
 
   if (!emailName) return email.trim()
-  return `${emailName.charAt(0).toLocaleUpperCase()}${emailName.slice(1)}`
+
+  return `${emailName.charAt(0).toUpperCase()}${emailName.slice(1)}`
+}
+
+function getDisplayName(user) {
+  return user.full_name?.trim() || getNameFromEmail(user.email || '')
+}
+
+function getRoleLabel(role) {
+  return role?.toLowerCase() === 'exporter' ? 'Exporter' : 'Importer'
 }
 
 function App() {
@@ -29,39 +40,146 @@ function App() {
   const [fullName, setFullName] = useState('')
   const [userName, setUserName] = useState('')
   const [registrationMessage, setRegistrationMessage] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
+  const [isSigningOut, setIsSigningOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
 
   const isLogin = mode === 'login'
 
-  function handleSubmit(event) {
-    event.preventDefault()
-
-    const formData = new FormData(event.currentTarget)
-    const submittedEmail = String(formData.get('email') || '').trim()
-
-    if (isLogin) {
-      const savedName = localStorage.getItem(getAccountStorageKey(submittedEmail))
-      setUserName(savedName?.trim() || getNameFromEmail(submittedEmail))
-      setPage('dashboard')
-      return
-    }
-
-    const submittedName = String(formData.get('fullName') || '').trim()
-    localStorage.setItem(getAccountStorageKey(submittedEmail), submittedName)
-    setEmail(submittedEmail)
-    setPassword('')
-    setFullName('')
-    setRegistrationMessage('Account created. Sign in to continue.')
-    setMode('login')
+  function showDashboard(user) {
+    setUserName(getDisplayName(user))
+    setRole(getRoleLabel(user.role))
+    setPage('dashboard')
   }
 
-  function handleLogout() {
+  // Restore a signed-in user after a refresh or in a new tab. The Django
+  // session cookie is HttpOnly, so only the server can say whether it is
+  // still valid; nothing about the session is kept in browser storage.
+  useEffect(() => {
+    let cancelled = false
+
+    getSession()
+      .then((user) => {
+        if (!cancelled && user) showDashboard(user)
+      })
+      .catch(() => {
+        // Server unreachable: fall back to the sign-in page.
+      })
+      .finally(() => {
+        if (!cancelled) setIsCheckingSession(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+
+    setErrorMessage('')
+    setRegistrationMessage('')
+    setIsSubmitting(true)
+
+    const submittedEmail = email.trim()
+
+    try {
+      if (isLogin) {
+        const response = await login({
+          email: submittedEmail,
+          password,
+          role,
+          rememberMe,
+        })
+
+        setPassword('')
+        showDashboard({ email: submittedEmail, role, ...response })
+      } else {
+        await register({
+          fullName: fullName.trim(),
+          email: submittedEmail,
+          password,
+          role,
+        })
+
+        setPassword('')
+        setFullName('')
+        setRegistrationMessage(
+          'Account created successfully. Sign in to continue.'
+        )
+        setMode('login')
+      }
+    } catch (error) {
+      setErrorMessage(error.message || 'Something went wrong. Please try again.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  // Clear everything the signed-in user left in memory. Dashboard state
+  // (search, open RFQs, drafts) is discarded when the Dashboard unmounts.
+  function clearSessionState() {
     setMode('login')
+    setRole('Importer')
+    setRememberMe(false)
+    setEmail('')
+    setPassword('')
+    setFullName('')
     setUserName('')
+    setRegistrationMessage('')
+    setErrorMessage('')
+    setLogoutError('')
     setPage('auth')
   }
 
+  async function handleLogout() {
+    if (isSigningOut) return
+
+    setIsSigningOut(true)
+    setLogoutError('')
+
+    try {
+      // End the session on the server first: if that fails the session
+      // cookie is still valid, so the user must not be shown as signed out.
+      await logout()
+      clearSessionState()
+    } catch {
+      setLogoutError(
+        'We could not sign you out. Check your connection and try again.'
+      )
+    } finally {
+      setIsSigningOut(false)
+    }
+  }
+
+  function switchMode(nextMode) {
+    if (isSubmitting) return
+
+    setMode(nextMode)
+    setErrorMessage('')
+    setRegistrationMessage('')
+  }
+
+  if (isCheckingSession) {
+    return (
+      <div className="session-check">
+        <Spinner label="Checking your session" />
+      </div>
+    )
+  }
+
   if (page === 'dashboard') {
-    return <Dashboard role={role} userName={userName} onLogout={handleLogout} />
+    return (
+      <Dashboard
+        role={role}
+        userName={userName}
+        onLogout={handleLogout}
+        isSigningOut={isSigningOut}
+        logoutError={logoutError}
+      />
+    )
   }
 
   return (
@@ -77,9 +195,11 @@ function App() {
       <main className="auth-container">
         <section className="welcome-section">
           <span className="welcome-tag">WELCOME TO TURKLINK</span>
+
           <h1>
             Compare. Connect. <span>Trade.</span>
           </h1>
+
           <p>
             A smart marketplace that connects importers and exporters,
             helping businesses discover trusted partners and grow globally.
@@ -98,36 +218,43 @@ function App() {
           </div>
         </section>
 
-        <section className="form-section" aria-label={isLogin ? 'Login' : 'Sign up'}>
+        <section
+          className="form-section"
+          aria-label={isLogin ? 'Login' : 'Sign up'}
+        >
           <form className="form-card" onSubmit={handleSubmit}>
-            <div className="form-tabs" role="tablist" aria-label="Authentication type">
+            <div
+              className="form-tabs"
+              role="tablist"
+              aria-label="Authentication type"
+            >
               <button
                 type="button"
                 className={isLogin ? 'active' : ''}
                 role="tab"
                 aria-selected={isLogin}
-                onClick={() => {
-                  setMode('login')
-                  setRegistrationMessage('')
-                }}
+                disabled={isSubmitting}
+                onClick={() => switchMode('login')}
               >
                 Login
               </button>
+
               <button
                 type="button"
                 className={!isLogin ? 'active' : ''}
                 role="tab"
                 aria-selected={!isLogin}
-                onClick={() => {
-                  setMode('signup')
-                  setRegistrationMessage('')
-                }}
+                disabled={isSubmitting}
+                onClick={() => switchMode('signup')}
               >
                 Sign Up
               </button>
             </div>
 
-            <h2>{isLogin ? 'Welcome back' : 'Create your account'}</h2>
+            <h2>
+              {isLogin ? 'Welcome back' : 'Create your account'}
+            </h2>
+
             <p className="form-subtitle">
               {isLogin
                 ? 'Sign in to continue to your TurkLink workspace.'
@@ -135,7 +262,18 @@ function App() {
             </p>
 
             {registrationMessage && isLogin && (
-              <Alert variant="success" className="registration-message">{registrationMessage}</Alert>
+              <Alert
+                variant="success"
+                className="registration-message"
+              >
+                {registrationMessage}
+              </Alert>
+            )}
+
+            {errorMessage && (
+              <Alert variant="error">
+                {errorMessage}
+              </Alert>
             )}
 
             {!isLogin && (
@@ -173,7 +311,12 @@ function App() {
             />
 
             <label>I am an</label>
-            <div className="role-options" role="radiogroup" aria-label="Account role">
+
+            <div
+              className="role-options"
+              role="radiogroup"
+              aria-label="Account role"
+            >
               {['Importer', 'Exporter'].map((option) => (
                 <button
                   key={option}
@@ -181,6 +324,7 @@ function App() {
                   role="radio"
                   aria-checked={role === option}
                   className={role === option ? 'selected' : ''}
+                  disabled={isSubmitting}
                   onClick={() => setRole(option)}
                 >
                   {option}
@@ -188,30 +332,45 @@ function App() {
               ))}
             </div>
 
-            {isLogin ? (
+            {isLogin && (
               <div className="forgot-password">
                 <label className="remember">
                   <input
                     type="checkbox"
                     checked={rememberMe}
-                    onChange={(event) => setRememberMe(event.target.checked)}
+                    disabled={isSubmitting}
+                    onChange={(event) =>
+                      setRememberMe(event.target.checked)
+                    }
                   />
                   Remember me
                 </label>
+
                 <a href="#forgot-password">Forgot password?</a>
               </div>
-            ) : null}
+            )}
 
-            <Button type="submit" variant="primary" className="submit-button">
-              {isLogin ? 'Login' : 'Create Account'}
+            <Button
+              type="submit"
+              variant="primary"
+              className="submit-button"
+              loading={isSubmitting}
+            >
+              {isSubmitting
+                ? (isLogin ? 'Signing in...' : 'Creating account...')
+                : (isLogin ? 'Login' : 'Create Account')}
             </Button>
 
             <div className="switch-text">
               {isLogin ? 'New to TurkLink?' : 'Already have an account?'}{' '}
-              <button type="button" onClick={() => {
-                setMode(isLogin ? 'signup' : 'login')
-                setRegistrationMessage('')
-              }}>
+
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() =>
+                  switchMode(isLogin ? 'signup' : 'login')
+                }
+              >
                 {isLogin ? 'Create an account' : 'Login'}
               </button>
             </div>

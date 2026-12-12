@@ -1,0 +1,41 @@
+# Render Blueprint for the TurkLink Django backend.
+# In Render: New > Blueprint > pick this repository. Render reads this file,
+# creates the web service and asks for the values marked "sync: false".
+services:
+  - type: web
+    name: turklink-backend
+    runtime: python
+    plan: free
+    # Closest Render region to the Supabase database (eu-west-1, Ireland).
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      python manage.py collectstatic --noinput &&
+      python manage.py migrate --noinput
+    startCommand: gunicorn config.wsgi:application
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.4
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      # Entered by hand in the Render dashboard; never committed.
+      - key: SUPABASE_DB_PASSWORD
+        sync: false
+      # The Vercel frontend calls the API through a rewrite, so the browser's
+      # Origin is the Vercel site, not this service.
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://turk-link-xi.vercel.app
+      - key: SECURE_SSL_REDIRECT
+        value: "True"
+      # Same-site through the Vercel rewrite, so Lax is enough (and safer
+      # than None).
+      - key: SESSION_COOKIE_SAMESITE
+        value: Lax
+      - key: CSRF_COOKIE_SAMESITE
+        value: Lax
+      - key: WEB_CONCURRENCY
+        value: "2"

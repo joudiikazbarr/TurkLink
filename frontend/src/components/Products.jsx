@@ -17,22 +17,6 @@ const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
   'image/webp',
 ])
 
-function readImageAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result)
-      } else {
-        reject(new Error('The image could not be read.'))
-      }
-    }
-    reader.onerror = () => reject(new Error('The image could not be read.'))
-    reader.readAsDataURL(file)
-  })
-}
-
 function Products({ userName, role }) {
   // Importers browse products stored in the database. The exporter view
   // keeps its demo data until product creation is connected to the API.
@@ -48,7 +32,6 @@ function Products({ userName, role }) {
   const [isAddingProduct, setIsAddingProduct] = useState(false)
   const [addProductError, setAddProductError] = useState('')
   const [productAddedNotice, setProductAddedNotice] = useState('')
-  const [nextDemoProductId, setNextDemoProductId] = useState(1)
   const selectedProduct = products.find((product) => product.id === selectedProductId)
 
   useEffect(() => {
@@ -83,7 +66,8 @@ function Products({ userName, role }) {
 
   async function handleAddProductSubmit(event) {
     event.preventDefault()
-    const formData = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const formData = new FormData(form)
     const imageFile = formData.get('productImage')
     const requiredFields = [
       ['name', 'Product Name'],
@@ -99,6 +83,7 @@ function Products({ userName, role }) {
     const availableQuantity = Number(formData.get('availableQuantity'))
     const currency = String(formData.get('currency') || '').trim()
     const availability = String(formData.get('availability') || '')
+    const categoryId = Number(formData.get('category'))
 
     const missingField = requiredFields.find(([field]) => (
       !String(formData.get(field) || '').trim()
@@ -121,6 +106,16 @@ function Products({ userName, role }) {
 
     if (!Number.isFinite(availableQuantity) || availableQuantity <= 0) {
       setAddProductError('Available Quantity must be a valid number greater than 0.')
+      return
+    }
+
+    if (!Number.isInteger(availableQuantity)) {
+      setAddProductError('Available Quantity must be a positive integer.')
+      return
+    }
+
+    if (![1, 2, 3].includes(categoryId)) {
+      setAddProductError('Select a valid product category.')
       return
     }
 
@@ -148,35 +143,30 @@ function Products({ userName, role }) {
     setIsAddingProduct(true)
 
     try {
-      const exporterName = userName?.trim() || 'Exporter'
-      const exporterCountry = 'Not provided'
-      const newProduct = {
-        id: `DEMO-${nextDemoProductId}`,
+      const responseBody = await createProduct({
         name: String(formData.get('name') || '').trim(),
-        image: await readImageAsDataUrl(imageFile),
         description: String(formData.get('description') || '').trim(),
-        category: String(formData.get('category') || '').trim(),
-        price,
-        currency: currency.toUpperCase(),
+        categoryId,
+        price: String(formData.get('price') || '').trim(),
         availableQuantity,
         measurementUnit: String(formData.get('measurementUnit') || '').trim(),
         availability,
-        exporterName,
-        exporterCountry,
-        exporter: {
-          companyName: exporterName,
-          country: exporterCountry,
-        },
-      }
+        image: imageFile,
+      })
 
-      setProducts((currentProducts) => [newProduct, ...currentProducts])
-      setNextDemoProductId((currentId) => currentId + 1)
       setProductAddedNotice(
-        'Demo product added to this page only. It will be lost when you leave the page.',
+        typeof responseBody?.message === 'string'
+          ? responseBody.message
+          : 'Product added successfully.',
       )
       setShowAddProductForm(false)
-    } catch {
-      setAddProductError('The selected image could not be read. Choose another image and try again.')
+      form.reset()
+    } catch (error) {
+      setAddProductError(
+        error instanceof Error
+          ? error.message
+          : 'The product could not be added because of a server error. Please try again.',
+      )
     } finally {
       setIsAddingProduct(false)
     }
@@ -852,7 +842,7 @@ function Products({ userName, role }) {
               Add Product
             </h2>
             <p className="products-page__modal-description">
-              Add a demo product to this page. It will not be saved permanently.
+              Add a product to your TurkLink catalog.
             </p>
 
             <div className="products-page__form">
@@ -863,12 +853,20 @@ function Products({ userName, role }) {
                   label="Product Name"
                   required
                 />
-                <Input
-                  id="add-product-category"
-                  name="category"
-                  label="Category"
-                  required
-                />
+                <div className="products-page__form-field">
+                  <label htmlFor="add-product-category">Category</label>
+                  <select
+                    id="add-product-category"
+                    name="category"
+                    defaultValue=""
+                    required
+                  >
+                    <option value="" disabled>Select category</option>
+                    <option value="1">Textiles &amp; Fabrics</option>
+                    <option value="2">Packaging &amp; Materials</option>
+                    <option value="3">Industrial Parts &amp; Components</option>
+                  </select>
+                </div>
                 <div className="products-page__form-field products-page__form-field--wide">
                   <label htmlFor="add-product-description">Description</label>
                   <textarea
@@ -899,7 +897,8 @@ function Products({ userName, role }) {
                   name="availableQuantity"
                   label="Available Quantity"
                   type="number"
-                  step="any"
+                  step="1"
+                  min="1"
                   required
                 />
                 <Input

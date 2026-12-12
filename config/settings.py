@@ -40,13 +40,19 @@ ALLOWED_HOSTS = get_env_list(
     "localhost,127.0.0.1",
 )
 
+# Render sets this to the service's public hostname (xxx.onrender.com).
+RENDER_EXTERNAL_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
 CSRF_TRUSTED_ORIGINS = get_env_list(
     "CSRF_TRUSTED_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173",
 )
 
 # --------------------------------------------------
-# CORS configuration
+# Applications and middleware
 # --------------------------------------------------
 
 INSTALLED_APPS = [
@@ -63,6 +69,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves collected static files (Django admin CSS/JS) under gunicorn.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -72,6 +80,12 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
+# --------------------------------------------------
+# CORS configuration
+# --------------------------------------------------
+
+# Not needed while the frontend reaches the API through a same-origin
+# proxy (Vite in development, a Vercel rewrite in production).
 CORS_ALLOWED_ORIGINS = get_env_list("CORS_ALLOWED_ORIGINS")
 
 CORS_ALLOW_CREDENTIALS = True
@@ -102,6 +116,20 @@ SESSION_COOKIE_SAMESITE = os.environ.get(
 CSRF_COOKIE_SAMESITE = os.environ.get(
     "CSRF_COOKIE_SAMESITE",
     "Lax" if DEBUG else "None",
+)
+
+# --------------------------------------------------
+# HTTPS (production runs behind Render's TLS-terminating proxy)
+# --------------------------------------------------
+
+# Trust Render's X-Forwarded-Proto header so Django knows the original
+# request was HTTPS (needed for secure cookies, redirects and CSRF).
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Enabled on Render through the environment (render.yaml). Off by default
+# so local runs and the test client, which use plain HTTP, keep working.
+SECURE_SSL_REDIRECT = (
+    os.environ.get("SECURE_SSL_REDIRECT", "False").lower() == "true"
 )
 
 # --------------------------------------------------
@@ -182,11 +210,27 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
+
 # --------------------------------------------------
 # Email
 # --------------------------------------------------
 
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# MAILERS replaces the deprecated EMAIL_BACKEND setting in Django 6.1.
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.console.EmailBackend",
+    },
+}
 
 # --------------------------------------------------
 # Custom user model and REST Framework

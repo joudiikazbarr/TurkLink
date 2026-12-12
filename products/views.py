@@ -7,7 +7,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Profile, Company, Product, ProductImage
-from .serializers import ProductCreateSerializer
+from .serializers import (
+    ProductCreateSerializer,
+    ProductListSerializer,
+    ProductDetailSerializer
+)
 from .storage import upload_product_image, delete_product_image
 
 
@@ -17,14 +21,12 @@ class ProductCreateView(APIView):
 
     def post(self, request):
 
-        # 1. Check that the user is an Exporter
         if request.user.role != "exporter":
             return Response(
                 {"detail": "Only exporters can create products."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # 2. Validate the submitted product data
         serializer = ProductCreateSerializer(data=request.data)
 
         if not serializer.is_valid():
@@ -33,7 +35,6 @@ class ProductCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # 3. Get the company belonging to the current user
         try:
             profile = Profile.objects.get(user=request.user)
             company = Company.objects.get(profile=profile)
@@ -48,12 +49,11 @@ class ProductCreateView(APIView):
         uploaded_image_path = None
 
         try:
-            # 4. Create the product and save its image reference
             with transaction.atomic():
 
                 product = Product.objects.create(
                     company=company,
-                    category=data["category_id"],
+                    category_id=data["category_id"],
                     name=data["name"],
                     description=data["description"],
                     price=data["price"],
@@ -63,19 +63,16 @@ class ProductCreateView(APIView):
                     is_available=(data["availability"] == "Available")
                 )
 
-                # 5. Upload the image to Supabase Storage
                 uploaded_image_path = upload_product_image(
                     data["image"]
                 )
 
-                # 6. Save the image path in product_images
                 ProductImage.objects.create(
                     product=product,
                     storage_path=uploaded_image_path
                 )
 
         except Exception:
-            # Remove the uploaded image if database saving fails
             if uploaded_image_path:
                 try:
                     delete_product_image(uploaded_image_path)
@@ -87,7 +84,6 @@ class ProductCreateView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
-        # 7. Return the created product
         return Response(
             {
                 "message": "Product created successfully.",
@@ -105,4 +101,66 @@ class ProductCreateView(APIView):
                 }
             },
             status=status.HTTP_201_CREATED
+        )
+
+
+class ProductListView(ProductCreateView):
+
+    def get(self, request):
+
+        if request.user.role != "importer":
+            return Response(
+                {"detail": "Only importers can browse products."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        products = Product.objects.filter(
+            is_available=True
+        ).select_related(
+            "category",
+            "company"
+        ).order_by("id")
+
+        serializer = ProductListSerializer(
+            products,
+            many=True
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
+
+class ProductDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, product_id):
+
+        if request.user.role != "importer":
+            return Response(
+                {"detail": "Only importers can view product details."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        try:
+            product = Product.objects.select_related(
+                "category",
+                "company"
+            ).get(
+                id=product_id,
+                is_available=True
+            )
+
+        except Product.DoesNotExist:
+            return Response(
+                {"detail": "Product not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = ProductDetailSerializer(product)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
         )

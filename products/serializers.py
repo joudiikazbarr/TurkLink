@@ -1,8 +1,10 @@
 from rest_framework import serializers
 from PIL import Image
 from decimal import Decimal
+from django.conf import settings
+from supabase import create_client
 
-from .models import Category
+from .models import Category, Product
 
 
 class ProductCreateSerializer(serializers.Serializer):
@@ -15,73 +17,145 @@ class ProductCreateSerializer(serializers.Serializer):
 
     description = serializers.CharField(
         required=True,
-        allow_blank=False,
-        trim_whitespace=True
+        allow_blank=False
     )
 
-    category_id = serializers.PrimaryKeyRelatedField(
-        queryset=Category.objects.all(),
-        required=True
-    )
+    category_id = serializers.IntegerField(required=True)
 
     price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
-        min_value=Decimal("0.01"),
         required=True
     )
 
-    currency = serializers.ChoiceField(
-        choices=['USD'],
+    currency = serializers.CharField(
+        max_length=10,
         required=True
     )
 
-    available_quantity = serializers.IntegerField(
-        min_value=1,
-        required=True
-    )
+    available_quantity = serializers.IntegerField(required=True)
 
     measurement_unit = serializers.CharField(
         required=True,
-        allow_blank=False,
-        trim_whitespace=True
+        allow_blank=False
     )
 
     availability = serializers.ChoiceField(
-        choices=['Available', 'Unavailable'],
+        choices=["Available", "Unavailable"],
         required=True
     )
 
-    image = serializers.ImageField(
-        required=True
-    )
+    image = serializers.ImageField(required=True)
+
+    def validate_category_id(self, value):
+        if not Category.objects.filter(id=value).exists():
+            raise serializers.ValidationError("Invalid category.")
+        return value
+
+    def validate_price(self, value):
+        if value <= Decimal("0"):
+            raise serializers.ValidationError(
+                "Price must be greater than zero."
+            )
+        return value
+
+    def validate_currency(self, value):
+        if value != "USD":
+            raise serializers.ValidationError("Currency must be USD.")
+        return value
+
+    def validate_available_quantity(self, value):
+        if value <= 0:
+            raise serializers.ValidationError(
+                "Available quantity must be greater than zero."
+            )
+        return value
 
     def validate_image(self, image):
-        max_size = 5 * 1024 * 1024
+        allowed_formats = ["JPEG", "PNG", "WEBP"]
 
-        if image.size > max_size:
+        if image.image.format not in allowed_formats:
+            raise serializers.ValidationError(
+                "Only JPG, PNG, and WebP images are allowed."
+            )
+
+        if image.size > 5 * 1024 * 1024:
             raise serializers.ValidationError(
                 "Image size must not exceed 5 MB."
             )
 
-        try:
-            uploaded_image = Image.open(image)
-            image_format = uploaded_image.format
-
-            if image_format not in ['JPEG', 'PNG', 'WEBP']:
-                raise serializers.ValidationError(
-                    "Only JPG, PNG, and WebP images are allowed."
-                )
-
-            uploaded_image.verify()
-            image.seek(0)
-
-        except serializers.ValidationError:
-            raise
-
-        except Exception:
-            raise serializers.ValidationError(
-                "The uploaded image is invalid."
-            )
-
         return image
+
+
+class ProductListSerializer(serializers.ModelSerializer):
+    category = serializers.CharField(
+        source="category.name",
+        read_only=True
+    )
+
+    availableQuantity = serializers.IntegerField(
+        source="available_quantity",
+        read_only=True
+    )
+
+    measurementUnit = serializers.CharField(
+        source="measurement_unit",
+        read_only=True
+    )
+
+    exporterName = serializers.CharField(
+        source="company.company_name",
+        read_only=True
+    )
+
+    exporterCountry = serializers.CharField(
+        source="company.country",
+        read_only=True
+    )
+
+    availability = serializers.SerializerMethodField()
+    image = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Product
+        fields = [
+            "id",
+            "name",
+            "category",
+            "price",
+            "currency",
+            "availableQuantity",
+            "measurementUnit",
+            "exporterName",
+            "exporterCountry",
+            "availability",
+            "image",
+        ]
+
+    def get_availability(self, obj):
+        return "Available" if obj.is_available else "Unavailable"
+
+    def get_image(self, obj):
+        product_image = obj.productimage_set.order_by("id").first()
+
+        if not product_image:
+            return None
+
+        supabase = create_client(
+            settings.SUPABASE_URL,
+            settings.SUPABASE_SECRET_KEY
+        )
+
+        response = supabase.storage.from_("product-images").create_signed_url(
+            product_image.storage_path,
+            3600
+        )
+
+        return response.get("signedURL") or response.get("signedUrl")
+
+
+class ProductDetailSerializer(ProductListSerializer):
+    description = serializers.CharField(read_only=True)
+
+    class Meta(ProductListSerializer.Meta):
+        fields = ProductListSerializer.Meta.fields + ["description"]

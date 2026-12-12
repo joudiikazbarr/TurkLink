@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.conf import settings
 from supabase import create_client
 
-from .models import Category, Product
+from .models import Category, Company, Product
 
 
 class ProductCreateSerializer(serializers.Serializer):
@@ -154,8 +154,70 @@ class ProductListSerializer(serializers.ModelSerializer):
         return response.get("signedURL") or response.get("signedUrl")
 
 
+class ExporterProfileSerializer(serializers.ModelSerializer):
+    """Profile of the exporter (company) that owns a product.
+
+    Field names follow the frontend's Exporter Profile page
+    (frontend/src/components/ExporterProfile.jsx). Every value is read
+    from an existing column; the schema is unchanged:
+
+    companyName     companies.company_name
+    country         companies.country
+    businessAddress companies.address
+    contactPerson   profiles.full_name
+    phone           profiles.phone_number
+    email           accounts_user.email
+    """
+
+    companyName = serializers.CharField(
+        source="company_name",
+        read_only=True
+    )
+
+    country = serializers.CharField(read_only=True)
+
+    businessAddress = serializers.CharField(
+        source="address",
+        read_only=True
+    )
+
+    contactPerson = serializers.CharField(
+        source="profile.full_name",
+        read_only=True
+    )
+
+    phone = serializers.CharField(
+        source="profile.phone_number",
+        read_only=True
+    )
+
+    email = serializers.EmailField(
+        source="profile.user.email",
+        read_only=True
+    )
+
+    class Meta:
+        model = Company
+        fields = [
+            "companyName",
+            "country",
+            "contactPerson",
+            "email",
+            "phone",
+            "businessAddress",
+        ]
+
+
 class ProductDetailSerializer(ProductListSerializer):
     description = serializers.CharField(read_only=True)
 
+    exporter = ExporterProfileSerializer(
+        source="company",
+        read_only=True
+    )
+
     class Meta(ProductListSerializer.Meta):
-        fields = ProductListSerializer.Meta.fields + ["description"]
+        fields = ProductListSerializer.Meta.fields + [
+            "description",
+            "exporter",
+        ]

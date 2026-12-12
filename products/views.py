@@ -144,9 +144,11 @@ class ProductDetailView(APIView):
             )
 
         try:
+            # One query for the product, its category and the exporter's
+            # company, profile and user (shown in the exporter profile).
             product = Product.objects.select_related(
                 "category",
-                "company"
+                "company__profile__user"
             ).get(
                 id=product_id,
                 is_available=True

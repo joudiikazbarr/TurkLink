@@ -7,13 +7,12 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 
-# --------------------------------------------------
-# Base configuration
-# --------------------------------------------------
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
+
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY")
 
 
 def get_env_list(name, default=""):
@@ -23,12 +22,13 @@ def get_env_list(name, default=""):
         if item.strip()
     ]
 
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
-# --------------------------------------------------
-# Security and environment
-# --------------------------------------------------
+# SECURITY WARNING: don't run with debug turned on in production!
+DEBUG = os.getenv("DEBUG", "True") == "True"
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
+ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 if not SECRET_KEY:
     raise ValueError("DJANGO_SECRET_KEY environment variable is required.")
@@ -56,15 +56,17 @@ CSRF_TRUSTED_ORIGINS = get_env_list(
 # --------------------------------------------------
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
-    "django.contrib.sessions",
-    "django.contrib.messages",
-    "django.contrib.staticfiles",
-    "rest_framework",
-    "corsheaders",
-    "accounts",
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.postgres',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+    'rest_framework',
+    'accounts',
+    'products'
+
 ]
 
 MIDDLEWARE = [

@@ -1,10 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { productsData } from '../data/productsData.js'
+import { getProducts } from '../services/productService.js'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Input from './ui/Input.jsx'
 import ProductDetails from './ProductDetails.jsx'
-import { createProduct } from '../services/productService.js'
+import ProductDetailsLoader from './ProductDetailsLoader.jsx'
+import ProductImage from './ProductImage.jsx'
+import Alert from './ui/Alert.jsx'
+import Spinner from './ui/Spinner.jsx'
 
 const MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
 const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
@@ -14,7 +18,13 @@ const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
 ])
 
 function Products({ userName, role }) {
-  const [products, setProducts] = useState(productsData)
+  // Importers browse products stored in the database. The exporter view
+  // keeps its demo data until product creation is connected to the API.
+  const isImporter = role === 'Importer'
+  const [products, setProducts] = useState(isImporter ? [] : productsData)
+  const [isLoadingProducts, setIsLoadingProducts] = useState(isImporter)
+  const [productsError, setProductsError] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [selectedProductId, setSelectedProductId] = useState(null)
   const [selectedProductIds, setSelectedProductIds] = useState([])
   const [showComparison, setShowComparison] = useState(false)
@@ -23,6 +33,33 @@ function Products({ userName, role }) {
   const [addProductError, setAddProductError] = useState('')
   const [productAddedNotice, setProductAddedNotice] = useState('')
   const selectedProduct = products.find((product) => product.id === selectedProductId)
+
+  useEffect(() => {
+    if (!isImporter) return undefined
+
+    let cancelled = false
+
+    getProducts()
+      .then((data) => {
+        if (!cancelled) setProducts(data)
+      })
+      .catch((error) => {
+        if (!cancelled) setProductsError(error.message)
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingProducts(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [isImporter, loadAttempt])
+
+  function retryLoadProducts() {
+    setProductsError('')
+    setIsLoadingProducts(true)
+    setLoadAttempt((count) => count + 1)
+  }
   const comparedProducts = products.filter((product) => (
     selectedProductIds.includes(product.id)
   ))
@@ -157,6 +194,16 @@ function Products({ userName, role }) {
     }
   }
 
+  if (isImporter && selectedProduct) {
+    return (
+      <ProductDetailsLoader
+        productId={selectedProduct.id}
+        userName={userName}
+        onBack={() => setSelectedProductId(null)}
+      />
+    )
+  }
+
   if (selectedProduct) {
     return (
       <ProductDetails
@@ -227,6 +274,16 @@ function Products({ userName, role }) {
           color: #067647;
           font-size: 13px;
           line-height: 1.5;
+        }
+        .products-page__load-error {
+          display: grid;
+          gap: 12px;
+          justify-items: start;
+        }
+        .products-page__empty {
+          margin: 0;
+          color: #667085;
+          font-size: 14px;
         }
         .products-page__grid {
           display: grid;
@@ -559,7 +616,7 @@ function Products({ userName, role }) {
                     <th scope="row">Image</th>
                     {comparedProducts.map((product) => (
                       <td key={product.id}>
-                        <img
+                        <ProductImage
                           className="products-page__comparison-image"
                           src={product.image}
                           alt={product.name}
@@ -666,6 +723,25 @@ function Products({ userName, role }) {
             </p>
           )}
 
+          {isImporter && isLoadingProducts && (
+            <Spinner label="Loading products" />
+          )}
+
+          {isImporter && !isLoadingProducts && productsError && (
+            <div className="products-page__load-error">
+              <Alert variant="error">{productsError}</Alert>
+              <Button type="button" variant="primary" onClick={retryLoadProducts}>
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {isImporter && !isLoadingProducts && !productsError && products.length === 0 && (
+            <p className="products-page__empty" role="status">
+              No products are available right now.
+            </p>
+          )}
+
           <section className="products-page__grid" aria-label="Available products">
             {products.map((product) => {
               const formattedPrice = new Intl.NumberFormat('en-US', {
@@ -681,7 +757,7 @@ function Products({ userName, role }) {
                   className="products-page__card"
                   padding="none"
                 >
-                  <img className="products-page__image" src={product.image} alt={product.name} />
+                  <ProductImage className="products-page__image" src={product.image} alt={product.name} />
                   <div className="products-page__body">
                     <p className="products-page__category">{product.category}</p>
                     <h2 className="products-page__name">{product.name}</h2>

@@ -1,80 +1,49 @@
-import { getCsrfToken } from './authService.js'
+const API_BASE_URL = '/api/v1/products'
 
-export async function createProduct(productData) {
-  const formData = new FormData()
-
-  formData.append('name', productData.name)
-  formData.append('description', productData.description)
-  formData.append('category_id', String(productData.categoryId))
-  formData.append('price', productData.price)
-  formData.append('currency', 'USD')
-  formData.append('available_quantity', String(productData.availableQuantity))
-  formData.append('measurement_unit', productData.measurementUnit)
-  formData.append('availability', productData.availability)
-  formData.append('image', productData.image)
-
-  const csrfToken = getCsrfToken()
-  const headers = {}
-
-  if (csrfToken) {
-    headers['X-CSRFToken'] = csrfToken
+// Error carrying the HTTP status, so the pages can tell "not found" (404)
+// apart from other failures.
+export class ProductApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.name = 'ProductApiError'
+    this.status = status
   }
+}
 
+async function productRequest(path) {
   let response
 
   try {
-    response = await fetch('/api/v1/products/', {
-      method: 'POST',
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      headers: { Accept: 'application/json' },
       credentials: 'include',
-      headers,
-      body: formData,
     })
   } catch {
-    throw new Error('The product could not be added because the server is unavailable.')
+    throw new ProductApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
   }
 
-  let responseBody = null
-
-  try {
-    responseBody = await response.json()
-  } catch {
-    responseBody = null
-  }
+  const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
-    const error = new Error(getErrorMessage(response.status, responseBody))
-    error.status = response.status
-    error.responseBody = responseBody
-    throw error
+    throw new ProductApiError(
+      data.detail || 'Something went wrong. Please try again.',
+      response.status,
+    )
   }
 
-  return responseBody
+  return data
 }
 
-function getErrorMessage(status, responseBody) {
-  if (status === 400) {
-    if (typeof responseBody?.message === 'string' && responseBody.message.trim()) {
-      return responseBody.message
-    }
+// Available products, as returned by GET /api/v1/products/ (importers only).
+export function getProducts() {
+  return productRequest('/')
+}
 
-    if (responseBody && typeof responseBody === 'object') {
-      const firstMessage = Object.values(responseBody)
-        .flat()
-        .find((value) => typeof value === 'string')
-
-      if (firstMessage) return firstMessage
-    }
-
-    return 'Please check the product information and try again.'
-  }
-
-  if (status === 401) {
-    return 'Your session has expired. Please sign in again.'
-  }
-
-  if (status === 403) {
-    return 'You do not have permission to add products.'
-  }
-
-  return 'The product could not be added because of a server error. Please try again.'
+// One product with its exporter profile, from
+// GET /api/v1/products/{product_id}/ (importers only).
+export function getProductDetails(productId) {
+  return productRequest(`/${encodeURIComponent(productId)}/`)
 }

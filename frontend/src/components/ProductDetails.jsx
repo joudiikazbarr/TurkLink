@@ -4,6 +4,7 @@ import Card from './ui/Card.jsx'
 import Conversation from './Conversation.jsx'
 import ExporterProfile from './ExporterProfile.jsx'
 import Input from './ui/Input.jsx'
+import ProductImage from './ProductImage.jsx'
 
 function ProductDetails({ product, userName, onBack }) {
   const [showExporterProfile, setShowExporterProfile] = useState(false)
@@ -272,7 +273,7 @@ function ProductDetails({ product, userName, onBack }) {
           className="product-details-page__image-card"
           padding="none"
         >
-          <img
+          <ProductImage
             className="product-details-page__image"
             src={product.image}
             alt={product.name}

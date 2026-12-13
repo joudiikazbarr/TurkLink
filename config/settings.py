@@ -11,6 +11,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
 
+# Supabase Storage (product images). Server-side only: the secret key
+# bypasses Row Level Security, so it must never reach the frontend.
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY")
 
@@ -25,14 +27,10 @@ def get_env_list(name, default=""):
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv("DEBUG", "True") == "True"
-
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-
 if not SECRET_KEY:
     raise ValueError("DJANGO_SECRET_KEY environment variable is required.")
 
+# SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 
 ALLOWED_HOSTS = get_env_list(
@@ -161,16 +159,28 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database - Supabase PostgreSQL
 # --------------------------------------------------
 
+# Defaults are the team's Supabase database, so Render needs no new
+# variables. Override them (for example SUPABASE_DB_HOST=127.0.0.1) to run
+# the tests against a local PostgreSQL instead of Supabase.
+def env_or_default(name, default):
+    # An empty value (e.g. "SUPABASE_DB_HOST=" in .env) means "use default".
+    return os.environ.get(name) or default
+
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": "postgres",
-        "USER": "postgres.ffyliheuhehnhzwihsuz",
+        "NAME": env_or_default("SUPABASE_DB_NAME", "postgres"),
+        "USER": env_or_default(
+            "SUPABASE_DB_USER", "postgres.ffyliheuhehnhzwihsuz"
+        ),
         "PASSWORD": os.environ.get("SUPABASE_DB_PASSWORD"),
-        "HOST": "aws-0-eu-west-1.pooler.supabase.com",
-        "PORT": "5432",
+        "HOST": env_or_default(
+            "SUPABASE_DB_HOST", "aws-0-eu-west-1.pooler.supabase.com"
+        ),
+        "PORT": env_or_default("SUPABASE_DB_PORT", "5432"),
         "OPTIONS": {
-            "sslmode": "require",
+            "sslmode": env_or_default("SUPABASE_DB_SSLMODE", "require"),
         },
     }
 }
@@ -244,4 +254,52 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
     ],
+}
+
+# --------------------------------------------------
+# Logging
+# --------------------------------------------------
+
+# Without this, Django sends nothing to the console when DEBUG is False,
+# so 500 errors left no traceback in the Render logs. Everything goes to
+# stdout/stderr, which Render shows under "Logs".
+#
+# Privacy: tracebacks and the messages below never include settings,
+# passwords or keys. SQL queries (which could contain user data) are only
+# logged by Django at DEBUG level, so keep DJANGO_LOG_LEVEL at INFO or above
+# in production.
+DJANGO_LOG_LEVEL = os.environ.get("DJANGO_LOG_LEVEL", "INFO").upper()
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {
+            "format": "{asctime} {levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "simple",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": "WARNING",
+    },
+    "loggers": {
+        # Includes django.request: every 500 is logged with its traceback.
+        "django": {
+            "handlers": ["console"],
+            "level": DJANGO_LOG_LEVEL,
+            "propagate": False,
+        },
+        "products": {
+            "handlers": ["console"],
+            "level": DJANGO_LOG_LEVEL,
+            "propagate": False,
+        },
+    },
 }

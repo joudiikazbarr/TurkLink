@@ -25,6 +25,15 @@ services:
       # Entered by hand in the Render dashboard; never committed.
       - key: SUPABASE_DB_PASSWORD
         sync: false
+      # Supabase Storage, for product images (upload and signed URLs).
+      # Entered by hand in the Render dashboard; never committed.
+      # Project URL, e.g. https://<project-ref>.supabase.co
+      - key: SUPABASE_URL
+        sync: false
+      # Supabase "secret" key (sb_secret_...) or the legacy "service_role"
+      # key. Server-side only: it bypasses Row Level Security.
+      - key: SUPABASE_SECRET_KEY
+        sync: false
       # The Vercel frontend calls the API through a rewrite, so the browser's
       # Origin is the Vercel site, not this service.
       - key: CSRF_TRUSTED_ORIGINS

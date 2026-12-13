@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { productsData } from '../data/productsData.js'
-import { getProducts } from '../services/productService.js'
+import { createProduct, getProducts } from '../services/productService.js'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Input from './ui/Input.jsx'

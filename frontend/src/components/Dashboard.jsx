@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
+import MyProducts from './MyProducts.jsx'
 import Products from './Products.jsx'
 import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
@@ -30,6 +31,7 @@ const dashboardNavigationItems = [
   { label: 'Dashboard', icon: 'home', group: 'WORKSPACE' },
   { label: 'Find Suppliers', icon: 'searchUser', group: 'WORKSPACE' },
   { label: 'Products', icon: 'layers', group: 'WORKSPACE' },
+  { label: 'My Products', icon: 'layers', group: 'WORKSPACE' },
   { label: 'My RFQs', icon: 'document', group: 'WORKSPACE' },
   { label: 'Messages', icon: 'message', group: 'WORKSPACE' },
   { label: 'Settings', icon: 'settings', group: 'ACCOUNT' },
@@ -42,7 +44,10 @@ function getNavigationLabel(label, role) {
 function Sidebar({ role, currentPage, onNavigate }) {
   const groups = ['WORKSPACE', 'ACCOUNT'].map((title) => ({
     title,
-    items: dashboardNavigationItems.filter((item) => item.group === title),
+    items: dashboardNavigationItems.filter((item) => (
+      item.group === title
+      && (item.label !== 'My Products' || role === 'Exporter')
+    )),
   }))
 
   return (
@@ -539,6 +544,8 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
             </div>
           ) : currentPage === 'Products' ? (
             <Products userName={userName} role={role} />
+          ) : currentPage === 'My Products' && role === 'Exporter' ? (
+            <MyProducts />
           ) : currentPage === 'Find Suppliers' ? (
             <FindSuppliersPage
               role={role}

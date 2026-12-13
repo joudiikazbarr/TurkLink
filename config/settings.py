@@ -228,8 +228,11 @@ STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
     },
+    # WhiteNoise's CompressedManifestStaticFilesStorage, except that a file
+    # missing from the manifest is logged instead of causing a 500
+    # (see config/storage.py). `collectstatic` must still run in the build.
     "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        "BACKEND": "config.storage.FallbackManifestStaticFilesStorage",
     },
 }
 

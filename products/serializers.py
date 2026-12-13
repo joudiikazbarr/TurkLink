@@ -1,10 +1,13 @@
-from rest_framework import serializers
-from PIL import Image
+import logging
 from decimal import Decimal
-from django.conf import settings
-from supabase import create_client
+
+from django.core.exceptions import ImproperlyConfigured
+from rest_framework import serializers
 
 from .models import Category, Company, Product
+from .storage import get_storage_bucket
+
+logger = logging.getLogger(__name__)
 
 
 class ProductCreateSerializer(serializers.Serializer):
@@ -141,15 +144,31 @@ class ProductListSerializer(serializers.ModelSerializer):
         if not product_image:
             return None
 
-        supabase = create_client(
-            settings.SUPABASE_URL,
-            settings.SUPABASE_SECRET_KEY
-        )
+        # A missing image link must not break the whole response: the
+        # frontend shows a placeholder when "image" is null. The cause is
+        # logged so it shows up in the Render logs.
+        try:
+            bucket = get_storage_bucket()
+            response = bucket.create_signed_url(
+                product_image.storage_path,
+                3600
+            )
 
-        response = supabase.storage.from_("product-images").create_signed_url(
-            product_image.storage_path,
-            3600
-        )
+        except ImproperlyConfigured as error:
+            logger.error(
+                "Product %s image not loaded: %s",
+                obj.id,
+                error
+            )
+            return None
+
+        except Exception:
+            logger.exception(
+                "Product %s image not loaded: Supabase Storage could not "
+                "create a signed URL.",
+                obj.id
+            )
+            return None
 
         return response.get("signedURL") or response.get("signedUrl")
 

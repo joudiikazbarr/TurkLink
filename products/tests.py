@@ -1,12 +1,16 @@
+import io
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 from rest_framework.test import APIClient
 
+from .checks import check_supabase_storage_settings
 from .models import Category, Company, Product, ProductImage, Profile
 
 User = get_user_model()
@@ -34,7 +38,19 @@ def make_user(email, role):
     )
 
 
-@mock.patch('products.serializers.create_client')
+# Fake, non-secret values: the Supabase client itself is mocked.
+STORAGE_CONFIGURED = override_settings(
+    SUPABASE_URL='https://test-project.supabase.co',
+    SUPABASE_SECRET_KEY='sb_secret_fake_value_for_tests',
+)
+STORAGE_NOT_CONFIGURED = override_settings(
+    SUPABASE_URL=None,
+    SUPABASE_SECRET_KEY=None,
+)
+
+
+@STORAGE_CONFIGURED
+@mock.patch('products.storage.create_client')
 class ProductDetailViewTests(TestCase):
     @classmethod
     def setUpClass(cls):
@@ -235,3 +251,361 @@ class ProductDetailViewTests(TestCase):
         response = self.client.get(self.detail_url(self.product.id))
 
         self.assertEqual(response.status_code, 403)
+
+
+def make_catalogue():
+    """An importer, an exporter with a company, a category and two
+    products (one available, one not). Returns them in a dict."""
+    importer = make_user('buyer@example.com', 'importer')
+    exporter = make_user('seller@example.com', 'exporter')
+    profile = Profile.objects.create(
+        user=exporter,
+        full_name='Mehmet Kaya',
+        role='exporter',
+    )
+    company = Company.objects.create(
+        profile=profile,
+        company_name='Bosphorus Packaging',
+        country='Türkiye',
+    )
+    category = Category.objects.create(name='Packaging')
+    available = Product.objects.create(
+        company=company,
+        category=category,
+        name='Kraft Boxes',
+        description='Recycled kraft boxes.',
+        price=Decimal('0.75'),
+        currency='USD',
+        available_quantity=5000,
+        measurement_unit='pcs',
+        is_available=True,
+    )
+    unavailable = Product.objects.create(
+        company=company,
+        category=category,
+        name='Old Boxes',
+        description='Discontinued.',
+        price=Decimal('0.50'),
+        currency='USD',
+        available_quantity=1,
+        measurement_unit='pcs',
+        is_available=False,
+    )
+    return {
+        'importer': importer,
+        'exporter': exporter,
+        'company': company,
+        'category': category,
+        'available': available,
+        'unavailable': unavailable,
+    }
+
+
+def make_image_upload(name='product.png', image_format='PNG'):
+    buffer = io.BytesIO()
+    Image.new('RGB', (4, 4), 'red').save(buffer, format=image_format)
+    return SimpleUploadedFile(
+        name,
+        buffer.getvalue(),
+        content_type='image/png',
+    )
+
+
+class UnmanagedTablesTestCase(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        create_unmanaged_tables()
+        super().setUpClass()
+
+
+@STORAGE_CONFIGURED
+@mock.patch('products.storage.create_client')
+class ProductListViewTests(UnmanagedTablesTestCase):
+    url = reverse('product-list')
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.data = make_catalogue()
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_importer_gets_available_products(self, create_client):
+        bucket = create_client.return_value.storage.from_.return_value
+        bucket.create_signed_url.return_value = {
+            'signedURL': 'https://signed.example/boxes'
+        }
+        ProductImage.objects.create(
+            product=self.data['available'],
+            storage_path='products/boxes.png',
+        )
+        self.client.force_authenticate(self.data['importer'])
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{
+            'id': self.data['available'].id,
+            'name': 'Kraft Boxes',
+            'category': 'Packaging',
+            'price': '0.75',
+            'currency': 'USD',
+            'availableQuantity': 5000,
+            'measurementUnit': 'pcs',
+            'exporterName': 'Bosphorus Packaging',
+            'exporterCountry': 'Türkiye',
+            'availability': 'Available',
+            'image': 'https://signed.example/boxes',
+        }])
+
+    def test_unavailable_products_are_not_listed(self, create_client):
+        self.client.force_authenticate(self.data['importer'])
+
+        ids = [p['id'] for p in self.client.get(self.url).json()]
+
+        self.assertNotIn(self.data['unavailable'].id, ids)
+
+    def test_image_is_null_when_product_has_no_image(self, create_client):
+        self.client.force_authenticate(self.data['importer'])
+
+        response = self.client.get(self.url)
+
+        self.assertIsNone(response.json()[0]['image'])
+        create_client.assert_not_called()
+
+    def test_storage_error_returns_null_image_and_is_logged(
+        self, create_client
+    ):
+        bucket = create_client.return_value.storage.from_.return_value
+        bucket.create_signed_url.side_effect = RuntimeError('storage down')
+        ProductImage.objects.create(
+            product=self.data['available'],
+            storage_path='products/boxes.png',
+        )
+        self.client.force_authenticate(self.data['importer'])
+
+        with self.assertLogs('products.serializers', 'ERROR') as logs:
+            response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()[0]['image'])
+        output = '\n'.join(logs.output)
+        self.assertIn('could not create a signed URL', output)
+        # The secret key must never appear in the logs.
+        self.assertNotIn('sb_secret_fake_value_for_tests', output)
+
+    def test_exporter_cannot_browse_products(self, create_client):
+        self.client.force_authenticate(self.data['exporter'])
+
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_signed_out_user_cannot_browse_products(self, create_client):
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
+@STORAGE_CONFIGURED
+@mock.patch('products.views.upload_product_image')
+class ProductCreateViewTests(UnmanagedTablesTestCase):
+    url = reverse('product-list')
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.data = make_catalogue()
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def payload(self, **changes):
+        # Same multipart fields that createProduct() in
+        # frontend/src/services/productService.js sends.
+        data = {
+            'name': 'Corrugated Boxes',
+            'description': 'Double-wall corrugated boxes.',
+            'category_id': str(self.data['category'].id),
+            'price': '1.20',
+            'currency': 'USD',
+            'available_quantity': '800',
+            'measurement_unit': 'pcs',
+            'availability': 'Available',
+            'image': make_image_upload(),
+        }
+        data.update(changes)
+        return data
+
+    def post(self, data):
+        return self.client.post(self.url, data, format='multipart')
+
+    def test_exporter_creates_product(self, upload):
+        upload.return_value = 'products/new.png'
+        self.client.force_authenticate(self.data['exporter'])
+
+        response = self.post(self.payload())
+
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual(body['message'], 'Product created successfully.')
+        self.assertEqual(body['product']['name'], 'Corrugated Boxes')
+        self.assertEqual(body['product']['image_path'], 'products/new.png')
+
+        product = Product.objects.get(id=body['product']['id'])
+        self.assertEqual(product.company, self.data['company'])
+        self.assertEqual(product.price, Decimal('1.20'))
+        self.assertTrue(product.is_available)
+        self.assertEqual(
+            list(product.productimage_set.values_list(
+                'storage_path', flat=True
+            )),
+            ['products/new.png'],
+        )
+
+    def test_unavailable_choice_is_stored(self, upload):
+        upload.return_value = 'products/new.png'
+        self.client.force_authenticate(self.data['exporter'])
+
+        response = self.post(self.payload(availability='Unavailable'))
+
+        self.assertEqual(response.status_code, 201)
+        product = Product.objects.get(id=response.json()['product']['id'])
+        self.assertFalse(product.is_available)
+
+    def test_invalid_fields_are_rejected(self, upload):
+        self.client.force_authenticate(self.data['exporter'])
+        cases = {
+            'price': {'price': '0'},
+            'currency': {'currency': 'EUR'},
+            'category_id': {'category_id': '999999'},
+            'available_quantity': {'available_quantity': '0'},
+            'image': {'image': SimpleUploadedFile(
+                'notes.txt', b'not an image', content_type='text/plain'
+            )},
+        }
+        before = Product.objects.count()
+
+        for field, change in cases.items():
+            with self.subTest(field=field):
+                response = self.post(self.payload(**change))
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.json())
+
+        self.assertEqual(Product.objects.count(), before)
+        upload.assert_not_called()
+
+    def test_importer_cannot_create_product(self, upload):
+        self.client.force_authenticate(self.data['importer'])
+
+        response = self.post(self.payload())
+
+        self.assertEqual(response.status_code, 403)
+        upload.assert_not_called()
+
+    def test_signed_out_user_cannot_create_product(self, upload):
+        self.assertEqual(self.post(self.payload()).status_code, 403)
+        upload.assert_not_called()
+
+    def test_exporter_without_company_is_rejected(self, upload):
+        lone_exporter = make_user('lone@example.com', 'exporter')
+        self.client.force_authenticate(lone_exporter)
+
+        response = self.post(self.payload())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'Your account is not linked to a company.'},
+        )
+
+    def test_upload_failure_rolls_back_and_is_logged(self, upload):
+        upload.side_effect = RuntimeError('storage down')
+        self.client.force_authenticate(self.data['exporter'])
+        before = Product.objects.count()
+
+        with self.assertLogs('products.views', 'ERROR') as logs:
+            response = self.post(self.payload())
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'Product creation failed. Please try again.'},
+        )
+        self.assertEqual(Product.objects.count(), before)
+        self.assertIn('Product creation failed', '\n'.join(logs.output))
+
+
+@STORAGE_NOT_CONFIGURED
+@mock.patch('products.storage.create_client')
+class MissingSupabaseConfigurationTests(UnmanagedTablesTestCase):
+    """SUPABASE_URL / SUPABASE_SECRET_KEY unset, as on the first Render
+    deploy: product pages must keep working, without images."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.data = make_catalogue()
+        ProductImage.objects.create(
+            product=cls.data['available'],
+            storage_path='products/boxes.png',
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_product_list_still_works_without_images(self, create_client):
+        self.client.force_authenticate(self.data['importer'])
+
+        with self.assertLogs('products.serializers', 'ERROR') as logs:
+            response = self.client.get(reverse('product-list'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()[0]['name'], 'Kraft Boxes')
+        self.assertIsNone(response.json()[0]['image'])
+        self.assertIn(
+            'SUPABASE_URL, SUPABASE_SECRET_KEY', '\n'.join(logs.output)
+        )
+        create_client.assert_not_called()
+
+    def test_product_details_still_work_without_image(self, create_client):
+        self.client.force_authenticate(self.data['importer'])
+
+        with self.assertLogs('products.serializers', 'ERROR'):
+            response = self.client.get(
+                reverse('product-detail', args=[self.data['available'].id])
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()['image'])
+
+    def test_product_creation_fails_cleanly(self, create_client):
+        self.client.force_authenticate(self.data['exporter'])
+        before = Product.objects.count()
+
+        with self.assertLogs('products.views', 'ERROR') as logs:
+            response = self.client.post(
+                reverse('product-list'),
+                {
+                    'name': 'Boxes',
+                    'description': 'Boxes.',
+                    'category_id': str(self.data['category'].id),
+                    'price': '1.00',
+                    'currency': 'USD',
+                    'available_quantity': '10',
+                    'measurement_unit': 'pcs',
+                    'availability': 'Available',
+                    'image': make_image_upload(),
+                },
+                format='multipart',
+            )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(Product.objects.count(), before)
+        self.assertIn('SUPABASE_URL', '\n'.join(logs.output))
+        create_client.assert_not_called()
+
+    def test_system_check_names_missing_variables(self, create_client):
+        warnings = check_supabase_storage_settings(None)
+
+        self.assertEqual([w.id for w in warnings], ['products.W001'])
+        self.assertIn('SUPABASE_URL, SUPABASE_SECRET_KEY', warnings[0].msg)
+
+    def test_system_check_passes_when_configured(self, create_client):
+        with STORAGE_CONFIGURED:
+            self.assertEqual(check_supabase_storage_settings(None), [])

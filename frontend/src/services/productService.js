@@ -1,5 +1,50 @@
 import { getCsrfToken } from './authService.js'
 
+const API_BASE_URL = '/api/v1/products'
+
+export class ProductApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.name = 'ProductApiError'
+    this.status = status
+  }
+}
+
+async function productRequest(path) {
+  let response
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+  } catch {
+    throw new ProductApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    throw new ProductApiError(
+      data.detail || 'Something went wrong. Please try again.',
+      response.status,
+    )
+  }
+
+  return data
+}
+
+export function getProducts() {
+  return productRequest('/')
+}
+
+export function getProductDetails(productId) {
+  return productRequest(`/${encodeURIComponent(productId)}/`)
+}
+
 export async function createProduct(productData) {
   const formData = new FormData()
 
@@ -14,7 +59,7 @@ export async function createProduct(productData) {
   formData.append('image', productData.image)
 
   const csrfToken = getCsrfToken()
-  const headers = {}
+  const headers = { Accept: 'application/json' }
 
   if (csrfToken) {
     headers['X-CSRFToken'] = csrfToken
@@ -23,7 +68,7 @@ export async function createProduct(productData) {
   let response
 
   try {
-    response = await fetch('/api/v1/products/', {
+    response = await fetch(`${API_BASE_URL}/`, {
       method: 'POST',
       credentials: 'include',
       headers,
@@ -42,8 +87,10 @@ export async function createProduct(productData) {
   }
 
   if (!response.ok) {
-    const error = new Error(getErrorMessage(response.status, responseBody))
-    error.status = response.status
+    const error = new ProductApiError(
+      getErrorMessage(response.status, responseBody),
+      response.status,
+    )
     error.responseBody = responseBody
     throw error
   }
@@ -52,6 +99,10 @@ export async function createProduct(productData) {
 }
 
 function getErrorMessage(status, responseBody) {
+  if (typeof responseBody?.detail === 'string' && responseBody.detail.trim()) {
+    return responseBody.detail
+  }
+
   if (status === 400) {
     if (typeof responseBody?.message === 'string' && responseBody.message.trim()) {
       return responseBody.message

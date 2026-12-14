@@ -109,6 +109,8 @@ function ProductUpdate({ onClose, onSuccess }) {
         typeof responseBody?.message === 'string'
           ? responseBody.message
           : 'Product added successfully.',
+        responseBody?.product,
+        imageFile,
       )
       form.reset()
       onClose()
@@ -124,32 +126,114 @@ function ProductUpdate({ onClose, onSuccess }) {
   }
 
   return (
-    <div
-      className="products-page__modal-backdrop"
-      role="presentation"
-      onMouseDown={() => {
-        if (!isAddingProduct) onClose()
-      }}
-    >
-      <Card
-        as="form"
-        className="products-page__modal"
-        padding="large"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="add-product-title"
-        onMouseDown={(event) => event.stopPropagation()}
-        onSubmit={handleSubmit}
+    <>
+      <style>{`
+        .products-page__modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 20px;
+          background: rgba(16, 24, 32, .48);
+        }
+        .products-page__modal {
+          width: min(680px, 100%);
+          max-height: calc(100vh - 40px);
+          overflow-y: auto;
+          background: #fff;
+        }
+        .products-page__modal-title {
+          margin: 0 0 8px;
+          color: #101820;
+          font-size: 22px;
+        }
+        .products-page__modal-description {
+          margin: 0 0 20px;
+          color: #667085;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+        .products-page__form { display: grid; gap: 16px; }
+        .products-page__form-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+        }
+        .products-page__form-grid > .ui-input,
+        .products-page__form-field--wide { grid-column: 1 / -1; }
+        .products-page__form-field {
+          display: grid;
+          min-width: 0;
+          gap: 8px;
+        }
+        .products-page__form-field label {
+          color: #344054;
+          font-size: 13px;
+          font-weight: 700;
+        }
+        .products-page__form-field textarea,
+        .products-page__form-field select {
+          width: 100%;
+          min-height: 42px;
+          padding: 10px 13px;
+          border: 1px solid #d4d4d4;
+          border-radius: 8px;
+          background: #fff;
+          color: #101820;
+          font: inherit;
+          font-size: 13px;
+        }
+        .products-page__form-field textarea { min-height: 92px; resize: vertical; }
+        .products-page__form-field textarea:focus,
+        .products-page__form-field select:focus {
+          border-color: #c6283d;
+          outline: 2px solid rgba(198, 40, 61, .12);
+        }
+        .products-page__form-image .ui-input__control { min-height: 42px; padding: 8px; }
+        .products-page__form-error { margin: 0; color: #b42318; font-size: 13px; }
+        .products-page__form-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 10px;
+          padding-top: 4px;
+        }
+        @media (max-width: 600px) {
+          .products-page__form-grid { grid-template-columns: 1fr; }
+          .products-page__form-grid > .ui-input,
+          .products-page__form-field--wide { grid-column: auto; }
+          .products-page__form-actions { flex-direction: column-reverse; }
+          .products-page__form-actions .ui-button { width: 100%; }
+        }
+      `}</style>
+      <div
+        className="products-page__modal-backdrop"
+        role="presentation"
+        onMouseDown={() => {
+          if (!isAddingProduct) onClose()
+        }}
       >
-        <h2 className="products-page__modal-title" id="add-product-title">
-          Add Product
-        </h2>
-        <p className="products-page__modal-description">
-          Add a product to your TurkLink catalog.
-        </p>
+        <Card
+          as="form"
+          className="products-page__modal"
+          padding="large"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-product-title"
+          onMouseDown={(event) => event.stopPropagation()}
+          onSubmit={handleSubmit}
+        >
+          <h2 className="products-page__modal-title" id="add-product-title">
+            Add Product
+          </h2>
+          <p className="products-page__modal-description">
+            Add a product to your TurkLink catalog.
+          </p>
 
-        <div className="products-page__form">
-          <div className="products-page__form-grid">
+          <div className="products-page__form">
+            <div className="products-page__form-grid">
             <Input
               id="add-product-name"
               name="name"
@@ -233,34 +317,35 @@ function ProductUpdate({ onClose, onSuccess }) {
               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
               required
             />
-          </div>
+            </div>
 
-          {addProductError && (
-            <p className="products-page__form-error" role="alert">
-              {addProductError}
-            </p>
-          )}
+            {addProductError && (
+              <p className="products-page__form-error" role="alert">
+                {addProductError}
+              </p>
+            )}
 
-          <div className="products-page__form-actions">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isAddingProduct}
-              onClick={onClose}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={isAddingProduct}
-            >
-              {isAddingProduct ? 'Adding Product...' : 'Add Product'}
-            </Button>
+            <div className="products-page__form-actions">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isAddingProduct}
+                onClick={onClose}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={isAddingProduct}
+              >
+                {isAddingProduct ? 'Adding Product...' : 'Add Product'}
+              </Button>
+            </div>
           </div>
-        </div>
-      </Card>
-    </div>
+        </Card>
+      </div>
+    </>
   )
 }
 

@@ -541,93 +541,6 @@ function Products({ userName, role }) {
         .products-page__comparison-status {
           color: #475467;
         }
-        .products-page__modal-backdrop {
-          position: fixed;
-          inset: 0;
-          z-index: 1000;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 20px;
-          background: rgba(16, 24, 32, .48);
-        }
-        .products-page__modal {
-          width: min(680px, 100%);
-          max-height: calc(100vh - 40px);
-          overflow-y: auto;
-          background: #fff;
-        }
-        .products-page__modal-title {
-          margin: 0 0 8px;
-          color: #101820;
-          font-size: 22px;
-        }
-        .products-page__modal-description {
-          margin: 0 0 20px;
-          color: #667085;
-          font-size: 13px;
-          line-height: 1.5;
-        }
-        .products-page__form {
-          display: grid;
-          gap: 16px;
-        }
-        .products-page__form-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 16px;
-        }
-        .products-page__form-grid > .ui-input,
-        .products-page__form-field--wide {
-          grid-column: 1 / -1;
-        }
-        .products-page__form-field {
-          display: grid;
-          min-width: 0;
-          gap: 8px;
-        }
-        .products-page__form-field label {
-          color: #344054;
-          font-size: 13px;
-          font-weight: 700;
-        }
-        .products-page__form-field textarea,
-        .products-page__form-field select {
-          width: 100%;
-          min-height: 42px;
-          padding: 10px 13px;
-          border: 1px solid #d4d4d4;
-          border-radius: 8px;
-          background: #fff;
-          color: #101820;
-          font: inherit;
-          font-size: 13px;
-        }
-        .products-page__form-field textarea {
-          min-height: 92px;
-          resize: vertical;
-        }
-        .products-page__form-field textarea:focus,
-        .products-page__form-field select:focus {
-          border-color: #c6283d;
-          outline: 2px solid rgba(198, 40, 61, .12);
-        }
-        .products-page__form-image .ui-input__control {
-          min-height: 42px;
-          padding: 8px;
-        }
-        .products-page__form-error {
-          margin: 0;
-          color: #b42318;
-          font-size: 13px;
-        }
-        .products-page__form-actions {
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: flex-end;
-          gap: 10px;
-          padding-top: 4px;
-        }
         @media (max-width: 600px) {
           .products-page { padding: 22px 16px; }
           .products-page__header {
@@ -652,11 +565,6 @@ function Products({ userName, role }) {
             flex-direction: column;
           }
           .products-page__comparison-title { font-size: 23px; }
-          .products-page__form-grid { grid-template-columns: 1fr; }
-          .products-page__form-grid > .ui-input,
-          .products-page__form-field--wide { grid-column: auto; }
-          .products-page__form-actions { flex-direction: column-reverse; }
-          .products-page__form-actions .ui-button { width: 100%; }
         }
         @container products-page (max-width: 1050px) {
           .products-page__filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -692,7 +600,7 @@ function Products({ userName, role }) {
         }
       `}</style>
 
-      {showComparison && comparedProducts.length >= 2 ? (
+      {isImporter && showComparison && comparedProducts.length >= 2 ? (
         <>
           <div className="products-page__comparison-heading">
             <Button
@@ -816,8 +724,14 @@ function Products({ userName, role }) {
           <header className="products-page__header">
             <div>
               <p className="products-page__eyebrow">TurkLink Marketplace</p>
-              <h1 className="products-page__title">Explore products</h1>
-              <p className="products-page__summary">Compare quality offers from verified Turkish exporters across the TurkLink marketplace.</p>
+              <h1 className="products-page__title">
+                {isImporter ? 'Explore products' : 'Manage products'}
+              </h1>
+              <p className="products-page__summary">
+                {isImporter
+                  ? 'Compare quality offers from verified Turkish exporters across the TurkLink marketplace.'
+                  : 'Manage product listings for your company.'}
+              </p>
             </div>
             <div className="products-page__header-actions">
               <span className="products-page__count">
@@ -833,15 +747,17 @@ function Products({ userName, role }) {
                   Add Product
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="outline"
-                className="products-page__compare-button"
-                disabled={selectedProductIds.length < 2}
-                onClick={() => setShowComparison(true)}
-              >
-                Compare <span>({selectedProductIds.length})</span>
-              </Button>
+              {isImporter && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="products-page__compare-button"
+                  disabled={selectedProductIds.length < 2}
+                  onClick={() => setShowComparison(true)}
+                >
+                  Compare <span>({selectedProductIds.length})</span>
+                </Button>
+              )}
             </div>
           </header>
 
@@ -961,17 +877,19 @@ function Products({ userName, role }) {
                       )}
                     </dl>
 
-                    <label className="products-page__selection">
-                      <input
-                        type="checkbox"
-                        checked={isSelectedForComparison}
-                        aria-label={`Select ${product.name} for comparison`}
-                        onChange={() => toggleProductComparison(product.id)}
-                      />
-                      <span>
-                        {isSelectedForComparison ? 'Selected for comparison' : 'Add to compare'}
-                      </span>
-                    </label>
+                    {isImporter && (
+                      <label className="products-page__selection">
+                        <input
+                          type="checkbox"
+                          checked={isSelectedForComparison}
+                          aria-label={`Select ${product.name} for comparison`}
+                          onChange={() => toggleProductComparison(product.id)}
+                        />
+                        <span>
+                          {isSelectedForComparison ? 'Selected for comparison' : 'Add to compare'}
+                        </span>
+                      </label>
+                    )}
 
                     <div className="products-page__action">
                       <Button

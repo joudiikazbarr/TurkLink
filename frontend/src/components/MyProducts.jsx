@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Input from './ui/Input.jsx'
+import ProductUpdate from './ProductUpdate.jsx'
+import { productsData } from '../data/productsData.js'
 
 const MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
 const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
@@ -9,17 +11,42 @@ const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
   'image/png',
   'image/webp',
 ])
+const PRODUCT_CATEGORY_NAMES = {
+  1: 'Textiles & Fabrics',
+  2: 'Packaging & Materials',
+  3: 'Industrial Parts & Components',
+}
 
-function MyProducts({ products = [] }) {
+function MyProducts({ products = productsData }) {
   const [productList, setProductList] = useState(() => (
     Array.isArray(products) ? products : []
   ))
   const [editingProduct, setEditingProduct] = useState(null)
   const [deletingProduct, setDeletingProduct] = useState(null)
+  const [showAddProductForm, setShowAddProductForm] = useState(false)
   const [editImageFile, setEditImageFile] = useState(null)
   const [editError, setEditError] = useState('')
   const [actionNotice, setActionNotice] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [availabilityFilter, setAvailabilityFilter] = useState('')
   const imageObjectUrls = useRef(new Set())
+  const categories = [...new Set(productList.map((product) => product.category).filter(Boolean))]
+  const availabilityOptions = [...new Set(
+    productList.map((product) => product.availability || 'Not specified')
+  )]
+  const filteredProducts = productList.filter((product) => {
+    const query = searchQuery.trim().toLowerCase()
+    const matchesSearch = !query || [product.name, product.description]
+      .some((value) => String(value || '').toLowerCase().includes(query))
+    const matchesCategory = !categoryFilter || product.category === categoryFilter
+    const matchesAvailability = !availabilityFilter
+      || (availabilityFilter === 'Not specified'
+        ? !product.availability
+        : product.availability === availabilityFilter)
+    return matchesSearch && matchesCategory && matchesAvailability
+  })
+  const hasActiveFilters = Boolean(searchQuery || categoryFilter || availabilityFilter)
 
   useEffect(() => () => {
     imageObjectUrls.current.forEach((url) => URL.revokeObjectURL(url))
@@ -45,6 +72,44 @@ function MyProducts({ products = [] }) {
 
   function closeDeleteConfirmation() {
     setDeletingProduct(null)
+  }
+
+  function clearFilters() {
+    setSearchQuery('')
+    setCategoryFilter('')
+    setAvailabilityFilter('')
+  }
+
+  function handleProductAdded(message, product, imageFile) {
+    if (product && typeof product === 'object' && product.id != null) {
+      const responseImage = [product.imageUrl, product.image_url, product.image]
+        .find((value) => typeof value === 'string' && value.trim())
+      let image = responseImage || null
+
+      if (!image && imageFile instanceof File) {
+        image = URL.createObjectURL(imageFile)
+        imageObjectUrls.current.add(image)
+      }
+
+      const categoryId = product.category_id ?? product.categoryId
+      const normalizedProduct = {
+        ...product,
+        category: typeof product.category === 'string'
+          ? product.category
+          : PRODUCT_CATEGORY_NAMES[categoryId] || 'Uncategorized',
+        availableQuantity: product.availableQuantity ?? product.available_quantity,
+        measurementUnit: product.measurementUnit ?? product.measurement_unit,
+        availability: product.availability || (
+          product.is_available === false ? 'Unavailable' : 'Available'
+        ),
+        imagePath: product.imagePath ?? product.image_path,
+        imageUrl: image,
+        image,
+      }
+
+      setProductList((currentProducts) => [normalizedProduct, ...currentProducts])
+    }
+    setActionNotice(message)
   }
 
   function confirmDelete() {
@@ -146,11 +211,16 @@ function MyProducts({ products = [] }) {
           font-family: Arial, sans-serif;
         }
         .my-products-page__header {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 20px;
           max-width: 980px;
           margin: 0 auto 28px;
           padding-bottom: 24px;
           border-bottom: 1px solid #e8ebf0;
         }
+        .my-products-page__header-copy { min-width: 0; }
         .my-products-page__eyebrow {
           margin: 0 0 10px;
           color: #c6283d;
@@ -179,6 +249,46 @@ function MyProducts({ products = [] }) {
           gap: 20px;
           max-width: 980px;
           margin: 0 auto;
+        }
+        .my-products-page__filters {
+          display: grid;
+          grid-template-columns: minmax(220px, 2fr) repeat(2, minmax(150px, 1fr)) auto;
+          align-items: end;
+          gap: 14px;
+          max-width: 980px;
+          margin: 0 auto 12px;
+          padding: 16px;
+          border: 1px solid #e5e9f0;
+          border-radius: 12px;
+          background: #fff;
+        }
+        .my-products-page__filter-field {
+          display: grid;
+          min-width: 0;
+          gap: 7px;
+        }
+        .my-products-page__filter-field label {
+          color: #475467;
+          font-size: 12px;
+          font-weight: 700;
+        }
+        .my-products-page__filter-field input,
+        .my-products-page__filter-field select {
+          width: 100%;
+          min-height: 40px;
+          padding: 9px 11px;
+          border: 1px solid #d4d8df;
+          border-radius: 8px;
+          background: #fff;
+          color: #182230;
+          font: inherit;
+          font-size: 13px;
+        }
+        .my-products-page__filter-meta {
+          max-width: 980px;
+          margin: 0 auto 16px;
+          color: #667085;
+          font-size: 12px;
         }
         .my-products-page__card {
           display: flex;
@@ -442,7 +552,16 @@ function MyProducts({ products = [] }) {
         }
         @media (max-width: 600px) {
           .my-products-page { padding: 22px 16px; }
-          .my-products-page__header { margin-bottom: 22px; padding-bottom: 20px; }
+          .my-products-page__header {
+            align-items: flex-start;
+            flex-direction: column;
+            margin-bottom: 22px;
+            padding-bottom: 20px;
+          }
+          .my-products-page__header > .ui-button { width: 100%; }
+          .my-products-page__filters { grid-template-columns: 1fr 1fr; gap: 12px; }
+          .my-products-page__filter-field:first-child { grid-column: 1 / -1; }
+          .my-products-page__filters > .ui-button { grid-column: 1 / -1; }
           .my-products-page__list { grid-template-columns: 1fr; gap: 15px; }
           .my-products-page__card-body { padding: 17px; }
           .my-products-page__empty { padding: 34px 18px; }
@@ -452,6 +571,9 @@ function MyProducts({ products = [] }) {
         }
         @media (max-width: 430px) {
           .my-products-page { padding: 20px 13px; }
+          .my-products-page__filters { grid-template-columns: 1fr; }
+          .my-products-page__filter-field:first-child,
+          .my-products-page__filters > .ui-button { grid-column: auto; }
           .my-products-page__actions { gap: 8px; }
           .my-products-page__form-grid { grid-template-columns: 1fr; }
           .my-products-page__form-field--wide { grid-column: auto; }
@@ -461,12 +583,60 @@ function MyProducts({ products = [] }) {
       `}</style>
 
       <header className="my-products-page__header">
-        <p className="my-products-page__eyebrow">Exporter workspace</p>
-        <h1 className="my-products-page__title" id="my-products-title">My Products</h1>
-        <p className="my-products-page__summary">
-          Review and manage the products listed by your company.
-        </p>
+        <div className="my-products-page__header-copy">
+          <p className="my-products-page__eyebrow">Exporter workspace</p>
+          <h1 className="my-products-page__title" id="my-products-title">My Products</h1>
+          <p className="my-products-page__summary">
+            Review and manage the products listed by your company.
+          </p>
+        </div>
+        <Button type="button" variant="primary" onClick={() => setShowAddProductForm(true)}>
+          Add Product
+        </Button>
       </header>
+
+      <section className="my-products-page__filters" aria-label="Search and filter your products">
+        <div className="my-products-page__filter-field">
+          <label htmlFor="my-products-search">Search products</label>
+          <input
+            id="my-products-search"
+            type="search"
+            placeholder="Search by name or description"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+        </div>
+        <div className="my-products-page__filter-field">
+          <label htmlFor="my-products-category">Category</label>
+          <select
+            id="my-products-category"
+            value={categoryFilter}
+            onChange={(event) => setCategoryFilter(event.target.value)}
+          >
+            <option value="">All categories</option>
+            {categories.map((category) => <option value={category} key={category}>{category}</option>)}
+          </select>
+        </div>
+        <div className="my-products-page__filter-field">
+          <label htmlFor="my-products-availability">Availability</label>
+          <select
+            id="my-products-availability"
+            value={availabilityFilter}
+            onChange={(event) => setAvailabilityFilter(event.target.value)}
+          >
+            <option value="">All statuses</option>
+            {availabilityOptions.map((availability) => (
+              <option value={availability} key={availability}>{availability}</option>
+            ))}
+          </select>
+        </div>
+        <Button type="button" variant="outline" disabled={!hasActiveFilters} onClick={clearFilters}>
+          Clear filters
+        </Button>
+      </section>
+      <p className="my-products-page__filter-meta" aria-live="polite">
+        Showing <strong>{filteredProducts.length}</strong> of <strong>{productList.length}</strong> products
+      </p>
 
       {actionNotice && (
         <p className="my-products-page__notice" role="status">
@@ -474,9 +644,9 @@ function MyProducts({ products = [] }) {
         </p>
       )}
 
-      {productList.length > 0 ? (
+      {filteredProducts.length > 0 ? (
         <div className="my-products-page__list" aria-label="Your products">
-          {productList.map((product) => {
+          {filteredProducts.map((product) => {
             const price = product.price == null
               ? '—'
               : `${product.price} ${product.currency || ''}`.trim()
@@ -553,9 +723,25 @@ function MyProducts({ products = [] }) {
         </div>
       ) : (
         <Card as="div" className="my-products-page__empty" padding="large">
-          <h2>No products yet</h2>
-          <p>Your listed products will appear here once they are available.</p>
+          <h2>{productList.length === 0 ? 'No products yet' : 'No products found'}</h2>
+          <p>
+            {productList.length === 0
+              ? 'Your listed products will appear here once they are available.'
+              : 'Try adjusting your search or filters to find matching products.'}
+          </p>
+          {hasActiveFilters && (
+            <Button type="button" variant="outline" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
         </Card>
+      )}
+
+      {showAddProductForm && (
+        <ProductUpdate
+          onClose={() => setShowAddProductForm(false)}
+          onSuccess={handleProductAdded}
+        />
       )}
 
       {editingProduct && (

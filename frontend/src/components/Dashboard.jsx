@@ -46,7 +46,9 @@ function Sidebar({ role, currentPage, onNavigate }) {
     title,
     items: dashboardNavigationItems.filter((item) => (
       item.group === title
-      && (item.label !== 'My Products' || role === 'Exporter')
+      && (role === 'Exporter'
+        ? item.label !== 'Products'
+        : item.label !== 'My Products')
     )),
   }))
 
@@ -542,10 +544,10 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
                 onCreate={() => setRfqOpen(true)}
               />
             </div>
-          ) : currentPage === 'Products' ? (
+          ) : role === 'Exporter' && (currentPage === 'Products' || currentPage === 'My Products') ? (
+            <MyProducts userName={userName} />
+          ) : currentPage === 'Products' && role === 'Importer' ? (
             <Products userName={userName} role={role} />
-          ) : currentPage === 'My Products' && role === 'Exporter' ? (
-            <MyProducts />
           ) : currentPage === 'Find Suppliers' ? (
             <FindSuppliersPage
               role={role}

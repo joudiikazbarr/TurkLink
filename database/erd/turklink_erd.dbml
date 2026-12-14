@@ -1,9 +1,9 @@
-
 Project TurkLink {
   database_type: 'PostgreSQL'
-  Note: 'TurkLink B2B Marketplace - Database ERD'
+  Note: 'TurkLink B2B Marketplace Database'
 }
 
+// 1. Django User
 Table accounts_user {
   id bigint [pk, increment]
   password varchar
@@ -19,6 +19,7 @@ Table accounts_user {
   role varchar
 }
 
+// 2. User Profiles
 Table profiles {
   id bigint [pk, increment]
   user_id bigint [not null, unique]
@@ -30,6 +31,7 @@ Table profiles {
   updated_at timestamptz
 }
 
+// 3. Companies
 Table companies {
   id bigint [pk, increment]
   profile_id bigint [not null, unique]
@@ -37,7 +39,7 @@ Table companies {
   country varchar
   city varchar(100)
   address text
-  verification_status varchar [default: 'pending']
+  verification_status varchar
   created_at timestamptz
   logo_path text
   description text
@@ -50,6 +52,7 @@ Table companies {
   lead_time integer [note: 'Lead time in days']
 }
 
+// 4. Categories
 Table categories {
   id bigint [pk, increment]
   name varchar [not null, unique]
@@ -57,6 +60,7 @@ Table categories {
   created_at timestamptz
 }
 
+// 5. Company Categories
 Table company_categories {
   id bigint [pk, increment]
   company_id bigint [not null]
@@ -67,6 +71,7 @@ Table company_categories {
   }
 }
 
+// 6. Products
 Table products {
   id bigint [pk, increment]
   category_id bigint [not null]
@@ -87,6 +92,7 @@ Table products {
   }
 }
 
+// 7. Product Images
 Table product_images {
   id bigint [pk, increment]
   product_id bigint [not null]
@@ -94,6 +100,7 @@ Table product_images {
   created_at timestamptz
 }
 
+// 8. RFQs
 Table rfqs {
   id bigint [pk, increment]
   buyer_company_id bigint [not null]
@@ -101,6 +108,8 @@ Table rfqs {
   title varchar [not null]
   description text
   quantity numeric [not null]
+  delivery_location text [not null]
+  required_delivery_date date [not null]
   status varchar [not null, default: 'pending']
   created_at timestamptz
   updated_at timestamptz
@@ -111,6 +120,7 @@ Table rfqs {
   }
 }
 
+// 9. Conversations
 Table conversations {
   id bigint [pk, increment]
   importer_company_id bigint [not null]
@@ -125,6 +135,7 @@ Table conversations {
   }
 }
 
+// 10. Messages
 Table messages {
   id bigint [pk, increment]
   conversation_id bigint [not null]
@@ -133,6 +144,7 @@ Table messages {
   created_at timestamptz
 }
 
+// 11. Message Attachments
 Table message_attachments {
   id bigint [pk, increment]
   message_id bigint [not null]

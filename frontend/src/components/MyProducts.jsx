@@ -1,7 +1,138 @@
-import Alert from './ui/Alert.jsx'
+import { useEffect, useRef, useState } from 'react'
+import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
+import Input from './ui/Input.jsx'
 
-function MyProducts() {
+const MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
+const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+])
+
+function MyProducts({ products = [] }) {
+  const [productList, setProductList] = useState(() => (
+    Array.isArray(products) ? products : []
+  ))
+  const [editingProduct, setEditingProduct] = useState(null)
+  const [deletingProduct, setDeletingProduct] = useState(null)
+  const [editImageFile, setEditImageFile] = useState(null)
+  const [editError, setEditError] = useState('')
+  const [actionNotice, setActionNotice] = useState('')
+  const imageObjectUrls = useRef(new Set())
+
+  useEffect(() => () => {
+    imageObjectUrls.current.forEach((url) => URL.revokeObjectURL(url))
+  }, [])
+
+  function openEditForm(product) {
+    setEditingProduct(product)
+    setEditImageFile(null)
+    setEditError('')
+    setActionNotice('')
+  }
+
+  function closeEditForm() {
+    setEditingProduct(null)
+    setEditImageFile(null)
+    setEditError('')
+  }
+
+  function openDeleteConfirmation(product) {
+    setDeletingProduct(product)
+    setActionNotice('')
+  }
+
+  function closeDeleteConfirmation() {
+    setDeletingProduct(null)
+  }
+
+  function confirmDelete() {
+    if (!deletingProduct) return
+
+    const deletedName = deletingProduct.name || 'Product'
+    setProductList((currentProducts) => currentProducts.filter(
+      (product) => product.id !== deletingProduct.id
+    ))
+    setDeletingProduct(null)
+    setActionNotice(
+      `"${deletedName}" was removed from this page only. It has not been deleted from the database.`
+    )
+  }
+
+  function handleEditSubmit(event) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const requiredFields = [
+      ['name', 'Product name'],
+      ['description', 'Description'],
+      ['category', 'Category'],
+      ['price', 'Price'],
+      ['availableQuantity', 'Available quantity'],
+      ['measurementUnit', 'Measurement unit'],
+      ['availability', 'Availability'],
+    ]
+    const missingField = requiredFields.find(([field]) => (
+      !String(formData.get(field) || '').trim()
+    ))
+
+    if (missingField) {
+      setEditError(`${missingField[1]} is required.`)
+      return
+    }
+
+    const price = Number(formData.get('price'))
+    if (!Number.isFinite(price) || price <= 0) {
+      setEditError('Price must be a valid number greater than 0.')
+      return
+    }
+
+    const availableQuantity = Number(formData.get('availableQuantity'))
+    if (!Number.isInteger(availableQuantity) || availableQuantity <= 0) {
+      setEditError('Available quantity must be a positive integer.')
+      return
+    }
+
+    const availability = String(formData.get('availability'))
+    if (!['Available', 'Unavailable'].includes(availability)) {
+      setEditError('Select a valid availability status.')
+      return
+    }
+
+    if (editImageFile && !ALLOWED_PRODUCT_IMAGE_TYPES.has(editImageFile.type)) {
+      setEditError('Product image must be a JPG, PNG, or WebP file.')
+      return
+    }
+
+    if (editImageFile && editImageFile.size > MAX_PRODUCT_IMAGE_SIZE) {
+      setEditError('Product image must be 5 MB or smaller.')
+      return
+    }
+
+    const image = editImageFile
+      ? URL.createObjectURL(editImageFile)
+      : editingProduct.image
+    if (editImageFile) imageObjectUrls.current.add(image)
+
+    const updatedProduct = {
+      ...editingProduct,
+      name: String(formData.get('name')).trim(),
+      description: String(formData.get('description')).trim(),
+      category: String(formData.get('category')).trim(),
+      price,
+      availableQuantity,
+      measurementUnit: String(formData.get('measurementUnit')).trim(),
+      availability,
+      image,
+    }
+
+    setProductList((currentProducts) => currentProducts.map((product) => (
+      product.id === editingProduct.id ? updatedProduct : product
+    )))
+    setActionNotice('Changes are shown on this page only and have not been saved to the database.')
+    closeEditForm()
+  }
+
   return (
     <section className="my-products-page" aria-labelledby="my-products-title">
       <style>{`
@@ -42,112 +173,290 @@ function MyProducts() {
           font-size: 14px;
           line-height: 1.6;
         }
-        .my-products-page__dependency {
+        .my-products-page__list {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+          gap: 20px;
           max-width: 980px;
           margin: 0 auto;
+        }
+        .my-products-page__card {
+          display: flex;
+          min-width: 0;
+          flex-direction: column;
           overflow: hidden;
           padding: 0;
           border-color: #e5e9f0;
           border-radius: 16px;
-          box-shadow: 0 8px 24px rgba(16, 24, 40, .055);
+          box-shadow: 0 3px 12px rgba(16, 24, 40, .045);
         }
-        .my-products-page__dependency-header {
-          display: flex;
-          align-items: flex-start;
-          gap: 16px;
-          padding: 26px 28px 22px;
-          border-bottom: 1px solid #edf0f4;
-          background: linear-gradient(135deg, #fff 0%, #fbfcfe 100%);
+        .my-products-page__image,
+        .my-products-page__image-placeholder {
+          display: block;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          background: #f0f2f6;
+          object-fit: cover;
         }
-        .my-products-page__dependency-mark {
+        .my-products-page__image-placeholder {
           display: grid;
-          width: 42px;
-          height: 42px;
-          flex: 0 0 42px;
           place-items: center;
+          color: #98a2b3;
+          font-size: 13px;
+        }
+        .my-products-page__card-body {
+          display: flex;
+          flex: 1;
+          flex-direction: column;
+          padding: 19px;
+        }
+        .my-products-page__category {
+          align-self: flex-start;
+          margin: 0 0 10px;
+          padding: 6px 9px;
           border: 1px solid #f4d1d7;
-          border-radius: 12px;
+          border-radius: 999px;
           background: #fff5f6;
           color: #a51d35;
-          font-size: 19px;
+          font-size: 11px;
           font-weight: 700;
         }
-        .my-products-page__dependency-kicker {
-          display: block;
-          margin: 1px 0 7px;
-          color: #a51d35;
-          font-size: 10px;
-          font-weight: 700;
-          letter-spacing: .1em;
-          text-transform: uppercase;
-        }
-        .my-products-page__dependency h2 {
+        .my-products-page__name {
           margin: 0;
           color: #172433;
-          font-size: 19px;
-          line-height: 1.35;
-          letter-spacing: -.015em;
+          font-size: 17px;
+          line-height: 1.4;
+          overflow-wrap: anywhere;
         }
-        .my-products-page__dependency-body {
+        .my-products-page__price {
+          margin: 12px 0 16px;
+          color: #172433;
+          font-size: 21px;
+          font-weight: 700;
+          letter-spacing: -.02em;
+        }
+        .my-products-page__details {
           display: grid;
-          gap: 18px;
-          padding: 24px 28px 28px;
-        }
-        .my-products-page__dependency-description {
-          max-width: 780px;
+          gap: 11px;
           margin: 0;
-          color: #475467;
-          font-size: 14px;
-          line-height: 1.7;
+          padding: 14px 0;
+          border-top: 1px solid #edf0f4;
+          border-bottom: 1px solid #edf0f4;
         }
-        .my-products-page__dependency .ui-alert {
-          margin: 0;
-          padding: 14px 16px;
-          border-radius: 10px;
-          line-height: 1.6;
-        }
-        .my-products-page__dependency ul {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+        .my-products-page__detail {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
           gap: 12px;
+          font-size: 12px;
+        }
+        .my-products-page__detail dt {
+          flex: 0 0 auto;
+          color: #7a8494;
+        }
+        .my-products-page__detail dd {
+          min-width: 0;
           margin: 0;
-          padding: 0;
-          list-style: none;
+          color: #344054;
+          font-weight: 600;
+          text-align: right;
+          overflow-wrap: anywhere;
+        }
+        .my-products-page__status {
+          display: inline-flex;
+          align-items: center;
+          padding: 4px 8px;
+          border-radius: 999px;
+          background: #f2f4f7;
           color: #475467;
+          font-size: 11px;
+          font-weight: 700;
+        }
+        .my-products-page__status--available {
+          background: #ecfdf3;
+          color: #067647;
+        }
+        .my-products-page__status--unavailable {
+          background: #fff1f3;
+          color: #a51d35;
+        }
+        .my-products-page__actions {
+          display: flex;
+          gap: 10px;
+          margin-top: auto;
+          padding-top: 16px;
+        }
+        .my-products-page__actions .ui-button {
+          flex: 1;
+          min-width: 0;
+        }
+        .my-products-page__empty {
+          max-width: 980px;
+          margin: 0 auto;
+          padding: 42px 24px;
+          border: 1px dashed #d7dce5;
+          border-radius: 14px;
+          background: #fff;
+          color: #667085;
+          text-align: center;
+        }
+        .my-products-page__empty h2 {
+          margin: 0;
+          color: #172433;
+          font-size: 18px;
+        }
+        .my-products-page__empty p {
+          margin: 9px 0 0;
           font-size: 13px;
           line-height: 1.6;
         }
-        .my-products-page__dependency li {
-          position: relative;
-          min-width: 0;
-          padding: 14px 15px 14px 38px;
-          border: 1px solid #e9edf3;
-          border-radius: 10px;
-          background: #fbfcfe;
+        .my-products-page__notice {
+          max-width: 980px;
+          margin: 0 auto 18px;
+          padding: 12px 14px;
+          border: 1px solid #a6f4c5;
+          border-radius: 9px;
+          background: #ecfdf3;
+          color: #067647;
+          font-size: 13px;
+          line-height: 1.5;
         }
-        .my-products-page__dependency li::before {
-          position: absolute;
-          top: 20px;
-          left: 17px;
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          background: #c6283d;
-          content: '';
+        .my-products-page__modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 20px;
+          background: rgba(16, 24, 32, .52);
+        }
+        .my-products-page__modal {
+          width: min(680px, 100%);
+          max-height: calc(100vh - 40px);
+          overflow-y: auto;
+          border-radius: 14px;
+          background: #fff;
+        }
+        .my-products-page__confirm {
+          width: min(480px, 100%);
+        }
+        .my-products-page__modal-title {
+          margin: 0;
+          color: #172433;
+          font-size: 22px;
+        }
+        .my-products-page__modal-description {
+          margin: 8px 0 20px;
+          color: #667085;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+        .my-products-page__confirm-message {
+          margin: 0;
+          color: #475467;
+          font-size: 14px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+        .my-products-page__confirm-name {
+          color: #172433;
+          font-weight: 700;
+        }
+        .my-products-page__confirm-local-note {
+          margin: 14px 0 0;
+          padding: 11px 12px;
+          border: 1px solid #fedf89;
+          border-radius: 8px;
+          background: #fffaeb;
+          color: #7a4b00;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+        .my-products-page__form-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+        }
+        .my-products-page__form-field {
+          display: grid;
+          min-width: 0;
+          gap: 8px;
+        }
+        .my-products-page__form-field--wide {
+          grid-column: 1 / -1;
+        }
+        .my-products-page__form-field label {
+          color: #344054;
+          font-size: 13px;
+          font-weight: 700;
+        }
+        .my-products-page__form-field textarea,
+        .my-products-page__form-field select {
+          width: 100%;
+          min-height: 42px;
+          padding: 10px 13px;
+          border: 1px solid #d4d4d4;
+          border-radius: 8px;
+          background: #fff;
+          color: #101820;
+          font: inherit;
+          font-size: 13px;
+        }
+        .my-products-page__form-field textarea {
+          min-height: 96px;
+          resize: vertical;
+        }
+        .my-products-page__form-field textarea:focus,
+        .my-products-page__form-field select:focus {
+          border-color: #c6283d;
+          outline: 2px solid rgba(198, 40, 61, .12);
+        }
+        .my-products-page__current-image {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
+          margin-bottom: 10px;
+          color: #667085;
+          font-size: 12px;
+        }
+        .my-products-page__current-image img {
+          width: 64px;
+          height: 48px;
+          border-radius: 7px;
+          background: #f0f2f6;
+          object-fit: cover;
+        }
+        .my-products-page__form-error {
+          margin: 16px 0 0;
+          color: #b42318;
+          font-size: 13px;
+        }
+        .my-products-page__form-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 10px;
+          margin-top: 22px;
         }
         @media (max-width: 600px) {
           .my-products-page { padding: 22px 16px; }
           .my-products-page__header { margin-bottom: 22px; padding-bottom: 20px; }
-          .my-products-page__dependency-header { gap: 12px; padding: 20px 18px; }
-          .my-products-page__dependency-body { gap: 15px; padding: 18px; }
-          .my-products-page__dependency h2 { font-size: 17px; }
-          .my-products-page__dependency ul { grid-template-columns: 1fr; }
+          .my-products-page__list { grid-template-columns: 1fr; gap: 15px; }
+          .my-products-page__card-body { padding: 17px; }
+          .my-products-page__empty { padding: 34px 18px; }
+          .my-products-page__modal-backdrop { padding: 12px; }
+          .my-products-page__modal { max-height: calc(100vh - 24px); }
+          .my-products-page__modal.ui-card--padding-large { padding: 20px; }
         }
         @media (max-width: 430px) {
           .my-products-page { padding: 20px 13px; }
-          .my-products-page__dependency-mark { width: 36px; height: 36px; flex-basis: 36px; }
-          .my-products-page__dependency-header { gap: 10px; padding: 17px 15px; }
-          .my-products-page__dependency-body { padding: 16px 15px 18px; }
+          .my-products-page__actions { gap: 8px; }
+          .my-products-page__form-grid { grid-template-columns: 1fr; }
+          .my-products-page__form-field--wide { grid-column: auto; }
+          .my-products-page__form-actions { flex-direction: column-reverse; }
+          .my-products-page__form-actions .ui-button { width: 100%; }
         }
       `}</style>
 
@@ -159,36 +468,264 @@ function MyProducts() {
         </p>
       </header>
 
-      <Card
-        as="section"
-        className="my-products-page__dependency"
-        padding="none"
-        aria-labelledby="my-products-dependency-title"
-      >
-        <div className="my-products-page__dependency-header">
-          <span className="my-products-page__dependency-mark" aria-hidden="true">!</span>
-          <div>
-            <span className="my-products-page__dependency-kicker">Backend dependency</span>
-            <h2 id="my-products-dependency-title">Secure product management needs backend support</h2>
-          </div>
+      {actionNotice && (
+        <p className="my-products-page__notice" role="status">
+          {actionNotice}
+        </p>
+      )}
+
+      {productList.length > 0 ? (
+        <div className="my-products-page__list" aria-label="Your products">
+          {productList.map((product) => {
+            const price = product.price == null
+              ? '—'
+              : `${product.price} ${product.currency || ''}`.trim()
+            const quantity = product.availableQuantity == null
+              ? '—'
+              : `${product.availableQuantity} ${product.measurementUnit || ''}`.trim()
+            const availability = product.availability || 'Not specified'
+            const statusClass = availability === 'Available'
+              ? 'my-products-page__status--available'
+              : availability === 'Unavailable'
+                ? 'my-products-page__status--unavailable'
+                : ''
+
+            return (
+              <Card
+                as="article"
+                className="my-products-page__card"
+                padding="none"
+                key={product.id}
+              >
+                {product.image ? (
+                  <img
+                    className="my-products-page__image"
+                    src={product.image}
+                    alt={product.name ? `${product.name} product` : 'Product'}
+                  />
+                ) : (
+                  <div className="my-products-page__image-placeholder" aria-label="No product image">
+                    No image available
+                  </div>
+                )}
+                <div className="my-products-page__card-body">
+                  <p className="my-products-page__category">{product.category || 'Uncategorized'}</p>
+                  <h2 className="my-products-page__name">{product.name || 'Unnamed product'}</h2>
+                  <p className="my-products-page__price">{price}</p>
+
+                  <dl className="my-products-page__details">
+                    <div className="my-products-page__detail">
+                      <dt>Available quantity</dt>
+                      <dd>{quantity}</dd>
+                    </div>
+                    <div className="my-products-page__detail">
+                      <dt>Availability</dt>
+                      <dd>
+                        <span className={`my-products-page__status ${statusClass}`.trim()}>
+                          {availability}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="my-products-page__actions">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label={`Edit ${product.name || 'product'}`}
+                      onClick={() => openEditForm(product)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      aria-label={`Delete ${product.name || 'product'}`}
+                      onClick={() => openDeleteConfirmation(product)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            )
+          })}
         </div>
-        <div className="my-products-page__dependency-body">
-          <p className="my-products-page__dependency-description">
-            Product data and edit/delete controls are not shown until the API can
-            verify product ownership. This prevents the page from displaying
-            sample data or exposing another exporter&apos;s products.
-          </p>
-          <Alert variant="warning">
-            The current product API has no exporter-owned product list, update,
-            or delete operation. The existing list and detail reads are restricted
-            to importers.
-          </Alert>
-          <ul>
-            <li>A list operation scoped to the authenticated exporter&apos;s company.</li>
-            <li>Update and delete operations that enforce the same ownership check server-side.</li>
-          </ul>
+      ) : (
+        <Card as="div" className="my-products-page__empty" padding="large">
+          <h2>No products yet</h2>
+          <p>Your listed products will appear here once they are available.</p>
+        </Card>
+      )}
+
+      {editingProduct && (
+        <div
+          className="my-products-page__modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeEditForm()
+          }}
+        >
+          <Card
+            as="form"
+            className="my-products-page__modal"
+            padding="large"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="my-products-edit-title"
+            onMouseDown={(event) => event.stopPropagation()}
+            onSubmit={handleEditSubmit}
+          >
+            <h2 className="my-products-page__modal-title" id="my-products-edit-title">
+              Edit product
+            </h2>
+            <p className="my-products-page__modal-description">
+              Update the product details shown in this page. Changes are local only.
+            </p>
+
+            <div className="my-products-page__form-grid">
+              <Input
+                id="my-products-edit-name"
+                name="name"
+                label="Product name"
+                defaultValue={editingProduct.name || ''}
+                required
+              />
+              <Input
+                id="my-products-edit-category"
+                name="category"
+                label="Category"
+                defaultValue={editingProduct.category || ''}
+                required
+              />
+              <div className="my-products-page__form-field my-products-page__form-field--wide">
+                <label htmlFor="my-products-edit-description">Description</label>
+                <textarea
+                  id="my-products-edit-description"
+                  name="description"
+                  defaultValue={editingProduct.description || ''}
+                  required
+                  rows={3}
+                />
+              </div>
+              <Input
+                id="my-products-edit-price"
+                name="price"
+                label="Price"
+                type="number"
+                min="0.01"
+                step="any"
+                defaultValue={editingProduct.price ?? ''}
+                required
+              />
+              <Input
+                id="my-products-edit-quantity"
+                name="availableQuantity"
+                label="Available quantity"
+                type="number"
+                min="1"
+                step="1"
+                defaultValue={editingProduct.availableQuantity ?? ''}
+                required
+              />
+              <Input
+                id="my-products-edit-unit"
+                name="measurementUnit"
+                label="Measurement unit"
+                defaultValue={editingProduct.measurementUnit || ''}
+                required
+              />
+              <div className="my-products-page__form-field">
+                <label htmlFor="my-products-edit-availability">Availability</label>
+                <select
+                  id="my-products-edit-availability"
+                  name="availability"
+                  defaultValue={editingProduct.availability || ''}
+                  required
+                >
+                  <option value="" disabled>Select availability</option>
+                  <option value="Available">Available</option>
+                  <option value="Unavailable">Unavailable</option>
+                </select>
+              </div>
+              <div className="my-products-page__form-field my-products-page__form-field--wide">
+                <label htmlFor="my-products-edit-image">Product image (optional)</label>
+                {editingProduct.image && (
+                  <div className="my-products-page__current-image">
+                    <img src={editingProduct.image} alt="" />
+                    <span>Current image</span>
+                  </div>
+                )}
+                <Input
+                  id="my-products-edit-image"
+                  name="image"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                  onChange={(event) => setEditImageFile(event.target.files?.[0] || null)}
+                />
+              </div>
+            </div>
+
+            {editError && (
+              <p className="my-products-page__form-error" role="alert">
+                {editError}
+              </p>
+            )}
+
+            <div className="my-products-page__form-actions">
+              <Button type="button" variant="outline" onClick={closeEditForm}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Save Changes
+              </Button>
+            </div>
+          </Card>
         </div>
-      </Card>
+      )}
+
+      {deletingProduct && (
+        <div
+          className="my-products-page__modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeDeleteConfirmation()
+          }}
+        >
+          <Card
+            as="section"
+            className="my-products-page__modal my-products-page__confirm"
+            padding="large"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="my-products-delete-title"
+            aria-describedby="my-products-delete-description"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <h2 className="my-products-page__modal-title" id="my-products-delete-title">
+              Confirm product deletion
+            </h2>
+            <p className="my-products-page__confirm-message" id="my-products-delete-description">
+              Are you sure you want to remove{' '}
+              <span className="my-products-page__confirm-name">
+                {deletingProduct.name || 'this product'}
+              </span>
+              ?
+            </p>
+            <p className="my-products-page__confirm-local-note">
+              This removes the product from this page only. It will not be deleted from the database.
+            </p>
+            <div className="my-products-page__form-actions">
+              <Button type="button" variant="outline" onClick={closeDeleteConfirmation}>
+                Cancel
+              </Button>
+              <Button type="button" variant="danger" onClick={confirmDelete}>
+                Confirm Delete
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
     </section>
   )
 }

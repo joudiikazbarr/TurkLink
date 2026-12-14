@@ -1,7 +1,7 @@
 from rest_framework import serializers
-from PIL import Image
 from decimal import Decimal
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from supabase import create_client
 
 from .models import Category, Product
@@ -103,15 +103,8 @@ class ProductListSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
-    exporterName = serializers.CharField(
-        source="company.company_name",
-        read_only=True
-    )
-
-    exporterCountry = serializers.CharField(
-        source="company.country",
-        read_only=True
-    )
+    exporterName = serializers.SerializerMethodField()
+    exporterCountry = serializers.SerializerMethodField()
 
     availability = serializers.SerializerMethodField()
     image = serializers.SerializerMethodField()
@@ -131,6 +124,18 @@ class ProductListSerializer(serializers.ModelSerializer):
             "availability",
             "image",
         ]
+
+    def get_exporterName(self, obj):
+        try:
+            return obj.exporter.profile.company.company_name
+        except ObjectDoesNotExist:
+            return None
+
+    def get_exporterCountry(self, obj):
+        try:
+            return obj.exporter.profile.company.country
+        except ObjectDoesNotExist:
+            return None
 
     def get_availability(self, obj):
         return "Available" if obj.is_available else "Unavailable"

@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Profile, Company, Product, ProductImage
+from .models import Product, ProductImage
 from .serializers import (
     ProductCreateSerializer,
     ProductListSerializer,
@@ -35,16 +35,6 @@ class ProductCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        try:
-            profile = Profile.objects.get(user=request.user)
-            company = Company.objects.get(profile=profile)
-
-        except (Profile.DoesNotExist, Company.DoesNotExist):
-            return Response(
-                {"detail": "Your account is not linked to a company."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         data = serializer.validated_data
         uploaded_image_path = None
 
@@ -52,7 +42,7 @@ class ProductCreateView(APIView):
             with transaction.atomic():
 
                 product = Product.objects.create(
-                    company=company,
+                    exporter=request.user,
                     category_id=data["category_id"],
                     name=data["name"],
                     description=data["description"],
@@ -118,7 +108,9 @@ class ProductListView(ProductCreateView):
             is_available=True
         ).select_related(
             "category",
-            "company"
+            "exporter",
+            "exporter__profile",
+            "exporter__profile__company"
         ).order_by("id")
 
         serializer = ProductListSerializer(
@@ -146,7 +138,9 @@ class ProductDetailView(APIView):
         try:
             product = Product.objects.select_related(
                 "category",
-                "company"
+                "exporter",
+                "exporter__profile",
+                "exporter__profile__company"
             ).get(
                 id=product_id,
                 is_available=True

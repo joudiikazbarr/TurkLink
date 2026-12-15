@@ -403,6 +403,157 @@ class ProductListViewTests(UnmanagedTablesTestCase):
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
 
+
+@STORAGE_CONFIGURED
+@mock.patch('products.storage.create_client')
+class ProductSearchFilterTests(UnmanagedTablesTestCase):
+    """Search and filter on GET /api/v1/products/ (JN-39 inputs)."""
+
+    url = reverse('product-list')
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.data = make_catalogue()
+        # make_catalogue: "Kraft Boxes" (available) and "Old Boxes"
+        # (unavailable) from the supplier "Bosphorus Packaging".
+        exporter = make_user('textiles@example.com', 'exporter')
+        profile = Profile.objects.create(user=exporter, role='exporter')
+        company = Company.objects.create(
+            profile=profile,
+            company_name='Anatolia Textiles',
+            country='Türkiye',
+        )
+        cls.cotton = Product.objects.create(
+            company=company,
+            category=cls.data['category'],
+            name='Cotton Fabric',
+            description='Combed cotton.',
+            price=Decimal('4.80'),
+            currency='USD',
+            available_quantity=12000,
+            measurement_unit='meters',
+            is_available=True,
+        )
+        # Its name contains the other supplier's name ("Packaging").
+        cls.tape = Product.objects.create(
+            company=company,
+            category=cls.data['category'],
+            name='Packaging Tape',
+            description='Strong tape.',
+            price=Decimal('1.20'),
+            currency='USD',
+            available_quantity=300,
+            measurement_unit='rolls',
+            is_available=True,
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.data['importer'])
+
+    def names(self, **params):
+        response = self.client.get(self.url, params)
+        self.assertEqual(response.status_code, 200)
+        return [product['name'] for product in response.json()]
+
+    def test_without_search_lists_all_available_products(self, create_client):
+        self.assertEqual(
+            self.names(),
+            ['Kraft Boxes', 'Cotton Fabric', 'Packaging Tape'],
+        )
+
+    def test_search_by_product_name_is_case_insensitive_and_partial(
+        self, create_client
+    ):
+        self.assertEqual(self.names(search='COTTON'), ['Cotton Fabric'])
+        self.assertEqual(self.names(search='fab'), ['Cotton Fabric'])
+
+    def test_everything_scope_matches_product_or_supplier_name(
+        self, create_client
+    ):
+        # "Kraft Boxes" by supplier name, "Packaging Tape" by product name.
+        self.assertEqual(
+            self.names(search='packaging'),
+            ['Kraft Boxes', 'Packaging Tape'],
+        )
+        self.assertEqual(
+            self.names(search='packaging', scope='all'),
+            ['Kraft Boxes', 'Packaging Tape'],
+        )
+
+    def test_suppliers_scope_matches_supplier_name_only(self, create_client):
+        self.assertEqual(
+            self.names(search='packaging', scope='suppliers'),
+            ['Kraft Boxes'],
+        )
+        self.assertEqual(
+            self.names(search='anatolia', scope='suppliers'),
+            ['Cotton Fabric', 'Packaging Tape'],
+        )
+
+    def test_products_scope_matches_product_name_only(self, create_client):
+        self.assertEqual(
+            self.names(search='packaging', scope='rfqs'),
+            ['Packaging Tape'],
+        )
+        self.assertEqual(self.names(search='anatolia', scope='rfqs'), [])
+
+    def test_unavailable_products_never_match(self, create_client):
+        self.assertEqual(self.names(search='old boxes'), [])
+
+    def test_no_match_returns_empty_list(self, create_client):
+        self.assertEqual(self.names(search='steel pipes'), [])
+
+    def test_search_is_trimmed_and_blank_search_lists_everything(
+        self, create_client
+    ):
+        self.assertEqual(self.names(search='  cotton  '), ['Cotton Fabric'])
+        self.assertEqual(len(self.names(search='   ')), 3)
+
+    def test_scope_without_search_lists_everything(self, create_client):
+        self.assertEqual(len(self.names(scope='suppliers')), 3)
+
+    def test_wildcard_characters_are_matched_literally(self, create_client):
+        self.assertEqual(self.names(search='%'), [])
+        self.assertEqual(self.names(search='_'), [])
+
+    def test_results_keep_the_product_card_fields(self, create_client):
+        response = self.client.get(self.url, {'search': 'cotton'})
+
+        self.assertEqual(response.json(), [{
+            'id': self.cotton.id,
+            'name': 'Cotton Fabric',
+            'category': 'Packaging',
+            'price': '4.80',
+            'currency': 'USD',
+            'availableQuantity': 12000,
+            'measurementUnit': 'meters',
+            'exporterName': 'Anatolia Textiles',
+            'exporterCountry': 'Türkiye',
+            'availability': 'Available',
+            'image': None,
+        }])
+
+    def test_invalid_scope_is_rejected(self, create_client):
+        response = self.client.get(self.url, {'search': 'a', 'scope': 'rfq'})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('scope', response.json())
+
+    def test_exporter_cannot_search_products(self, create_client):
+        self.client.force_authenticate(self.data['exporter'])
+
+        response = self.client.get(self.url, {'search': 'cotton'})
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_signed_out_user_cannot_search_products(self, create_client):
+        self.client.force_authenticate(None)
+
+        response = self.client.get(self.url, {'search': 'cotton'})
+
+        self.assertEqual(response.status_code, 403)
+
 @STORAGE_CONFIGURED
 @mock.patch('products.views.upload_product_image')
 class ProductCreateViewTests(UnmanagedTablesTestCase):

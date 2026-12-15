@@ -3,6 +3,7 @@ import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
 import MyProducts from './MyProducts.jsx'
 import Products from './Products.jsx'
+import ReceivedPriceRequestsPage from './ReceivedPriceRequestsPage.jsx'
 import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
@@ -38,7 +39,9 @@ const dashboardNavigationItems = [
 ]
 
 function getNavigationLabel(label, role) {
-  return role === 'Exporter' && label === 'Find Suppliers' ? 'Find Buyers' : label
+  if (role === 'Exporter' && label === 'Find Suppliers') return 'Find Buyers'
+  if (role === 'Exporter' && label === 'My RFQs') return 'Received Price Requests'
+  return label
 }
 
 function Sidebar({ role, currentPage, onNavigate }) {
@@ -489,7 +492,7 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
   const firstName = userName.trim().split(/\s+/)[0]
   const pageTitle = role === 'Exporter' && currentPage === 'Find Suppliers'
     ? 'Find Buyers'
-    : currentPage
+    : getNavigationLabel(currentPage, role)
 
   useEffect(() => {
     const greetingTimer = window.setInterval(() => {
@@ -555,6 +558,8 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
               searchValue={globalSearch}
               onSearchChange={setGlobalSearch}
             />
+          ) : role === 'Exporter' && currentPage === 'My RFQs' ? (
+            <ReceivedPriceRequestsPage />
           ) : (
             <PlaceholderPage title={pageTitle} onBack={() => setCurrentPage('Dashboard')} />
           )}

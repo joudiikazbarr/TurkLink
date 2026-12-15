@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Product, ProductImage
+from .models import Product
 from .serializers import (
     ProductCreateSerializer,
     ProductUpdateSerializer,
@@ -64,10 +64,8 @@ class ProductCreateView(APIView):
                     data["image"]
                 )
 
-                ProductImage.objects.create(
-                    product=product,
-                    storage_path=uploaded_image_path
-                )
+                product.image_path = uploaded_image_path
+                product.save(update_fields=["image_path"])
 
         except Exception:
             # The database changes are rolled back by transaction.atomic().
@@ -292,17 +290,8 @@ class ProductDetailView(APIView):
                 if "image" in data:
                     new_image_path = upload_product_image(data["image"])
 
-                    old_image = product.productimage_set.order_by("id").first()
-
-                    if old_image:
-                        old_image_path = old_image.storage_path
-                        old_image.storage_path = new_image_path
-                        old_image.save(update_fields=["storage_path"])
-                    else:
-                        ProductImage.objects.create(
-                            product=product,
-                            storage_path=new_image_path
-                        )
+                    old_image_path = product.image_path
+                    product.image_path = new_image_path
 
                 for field in [
                     "name",
@@ -400,12 +389,7 @@ class ProductDetailView(APIView):
                     status=status.HTTP_200_OK
                 )
 
-            image_paths = list(
-                product.productimage_set.values_list(
-                    "storage_path",
-                    flat=True
-                )
-            )
+            image_paths = [product.image_path] if product.image_path else []
 
             with transaction.atomic():
                 product.delete()

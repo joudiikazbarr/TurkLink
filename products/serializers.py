@@ -153,9 +153,7 @@ class ProductListSerializer(serializers.ModelSerializer):
         return "Available" if obj.is_available else "Unavailable"
 
     def get_image(self, obj):
-        product_image = obj.productimage_set.order_by("id").first()
-
-        if not product_image:
+        if not obj.image_path:
             return None
 
         # A missing image link must not break the whole response: the
@@ -164,7 +162,7 @@ class ProductListSerializer(serializers.ModelSerializer):
         try:
             bucket = get_storage_bucket()
             response = bucket.create_signed_url(
-                product_image.storage_path,
+                obj.image_path,
                 3600
             )
 

@@ -1,0 +1,91 @@
+# Attachment Data Requirements and User Flow
+
+## 1. Feature Overview
+
+The attachment feature allows Exporters to upload supporting documents when submitting a Price Offer to a Buyer.
+
+Buyers can view and download the attachments received with the Price Offer. Buyers do not upload attachments.
+
+## 2. Supported File Types
+
+The proposed supported file types for the MVP are:
+
+| File Type | Extensions |
+|---|---|
+| PDF | .pdf |
+| Images | .jpg, .jpeg, .png, .webp |
+| Excel | .xlsx, .xls |
+| Word | .docx |
+
+Maximum file size: To be confirmed with the Backend team.
+
+## 3. Attachment Metadata
+
+Each attachment should include:
+
+| Field | Description |
+|---|---|
+| attachment_id | Unique attachment identifier |
+| file_name | Original file name |
+| file_type | MIME type |
+| file_size | File size in bytes |
+| file_url | File access URL |
+| uploaded_by | Exporter ID |
+| uploaded_at | Upload timestamp |
+| price_offer_id | Related Price Offer ID |
+
+## 4. User Flow
+
+### Exporter Flow
+
+1. Exporter logs into the platform.
+2. Opens Received Price Requests.
+3. Selects a specific Price Request.
+4. Prepares a Price Offer.
+5. Attaches supporting documents (optional).
+6. Frontend validates file type and size.
+7. Exporter submits the Price Offer.
+8. Backend stores the attachment and associates it with the Price Offer.
+9. The Price Offer is sent to the Buyer.
+
+### Buyer Flow
+
+1. Buyer logs into the platform.
+2. Opens received Price Offers.
+3. Views the Price Offer details.
+4. Views the attached documents.
+5. Downloads attachments if needed.
+
+## 5. Frontend Validation
+
+- Only allowed file types can be selected.
+- Files exceeding the maximum size must be rejected.
+- Display selected file names and sizes.
+- Allow the Exporter to remove a selected file before submission.
+- Display upload errors and success messages.
+
+## 6. Backend API Requirements
+
+The Backend should provide:
+
+- An endpoint or mechanism to upload attachments.
+- A way to associate attachments with a Price Offer.
+- Attachment metadata in the Price Offer response.
+- A secure file URL or download mechanism.
+- Support for retrieving attachments by Price Offer ID.
+
+## 7. MVP Scope
+
+- Optional attachments when submitting a Price Offer.
+- Support for agreed file types.
+- File type and size validation.
+- Display and download attachments for Buyers.
+- No attachment upload functionality for Buyers.
+
+## 8. Definition of Done
+
+- Supported file types are documented.
+- Attachment metadata fields are documented.
+- Exporter upload flow is documented.
+- Buyer viewing and downloading flow is documented.
+- Frontend and Backend requirements are identified and agreed upon.

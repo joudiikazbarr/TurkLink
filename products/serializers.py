@@ -240,3 +240,29 @@ class ProductDetailSerializer(ProductListSerializer):
             "description",
             "exporter",
         ]
+
+
+class ProductSearchSerializer(serializers.Serializer):
+    """Query parameters for searching and filtering the product list
+    (GET /api/v1/products/?search=...&scope=...), as in JN-39.
+
+    The scope values are the ones the frontend's "Search in" selector
+    already sends: Everything, Suppliers, and RFQs & products.
+    """
+
+    SCOPE_ALL = "all"
+    SCOPE_SUPPLIERS = "suppliers"
+    SCOPE_PRODUCTS = "rfqs"
+
+    search = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        default=""
+    )
+
+    scope = serializers.ChoiceField(
+        choices=[SCOPE_ALL, SCOPE_SUPPLIERS, SCOPE_PRODUCTS],
+        required=False,
+        default=SCOPE_ALL
+    )

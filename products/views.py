@@ -1,6 +1,7 @@
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 
 from rest_framework import status
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -12,7 +13,8 @@ from .models import Profile, Company, Product, ProductImage
 from .serializers import (
     ProductCreateSerializer,
     ProductListSerializer,
-    ProductDetailSerializer
+    ProductDetailSerializer,
+    ProductSearchSerializer
 )
 from .storage import upload_product_image, delete_product_image
 
@@ -118,6 +120,28 @@ class ProductCreateView(APIView):
         )
 
 
+def filter_products(products, search, scope):
+    """Keep the products matching the search text in the given scope.
+
+    Matching is case-insensitive and partial ("cot" finds "Cotton").
+    A blank search keeps every product. Characters such as % and _ are
+    matched literally.
+    """
+    if not search:
+        return products
+
+    product_name = Q(name__icontains=search)
+    supplier_name = Q(company__company_name__icontains=search)
+
+    if scope == ProductSearchSerializer.SCOPE_SUPPLIERS:
+        return products.filter(supplier_name)
+
+    if scope == ProductSearchSerializer.SCOPE_PRODUCTS:
+        return products.filter(product_name)
+
+    return products.filter(product_name | supplier_name)
+
+
 class ProductListView(ProductCreateView):
 
     def get(self, request):
@@ -128,12 +152,26 @@ class ProductListView(ProductCreateView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        search_params = ProductSearchSerializer(data=request.query_params)
+
+        if not search_params.is_valid():
+            return Response(
+                search_params.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         products = Product.objects.filter(
             is_available=True
         ).select_related(
             "category",
             "company"
         ).order_by("id")
+
+        products = filter_products(
+            products,
+            search_params.validated_data["search"],
+            search_params.validated_data["scope"]
+        )
 
         serializer = ProductListSerializer(
             products,

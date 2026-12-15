@@ -11,13 +11,13 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from .checks import check_supabase_storage_settings
-from .models import Category, Company, Product, ProductImage, Profile
+from .models import Category, Company, Product, Profile
 
 User = get_user_model()
 
 # These models are managed=False (the tables live in Supabase), so Django
 # does not create them in the test database. Create them for the tests.
-UNMANAGED_MODELS = [Profile, Company, Category, Product, ProductImage]
+UNMANAGED_MODELS = [Profile, Company, Category, Product]
 
 
 def create_unmanaged_tables():
@@ -79,7 +79,7 @@ class ProductDetailViewTests(TestCase):
         category = Category.objects.create(name='Textiles & Fabrics')
 
         cls.product = Product.objects.create(
-            company=cls.company,
+            exporter=exporter_user,
             category=category,
             name='Premium Cotton Fabric',
             description='Combed Turkish cotton fabric.',
@@ -88,18 +88,11 @@ class ProductDetailViewTests(TestCase):
             available_quantity=12000,
             measurement_unit='meters',
             is_available=True,
-        )
-        ProductImage.objects.create(
-            product=cls.product,
-            storage_path='products/first.jpg',
-        )
-        ProductImage.objects.create(
-            product=cls.product,
-            storage_path='products/second.jpg',
+            image_path='products/first.jpg',
         )
 
         cls.unavailable_product = Product.objects.create(
-            company=cls.company,
+            exporter=exporter_user,
             category=category,
             name='Discontinued Fabric',
             description='No longer offered.',
@@ -168,7 +161,7 @@ class ProductDetailViewTests(TestCase):
             company_name='Basic Exports',
         )
         product = Product.objects.create(
-            company=company,
+            exporter=user,
             category=self.product.category,
             name='Plain Boxes',
             description='Cardboard boxes.',
@@ -207,7 +200,7 @@ class ProductDetailViewTests(TestCase):
         )
 
     def test_image_is_null_when_product_has_no_image(self, create_client):
-        ProductImage.objects.filter(product=self.product).delete()
+        Product.objects.filter(id=self.product.id).update(image_path=None)
         self.client.force_authenticate(self.importer)
 
         response = self.client.get(self.detail_url(self.product.id))
@@ -220,9 +213,9 @@ class ProductDetailViewTests(TestCase):
         self.mock_signed_url(create_client)
         self.client.force_authenticate(self.importer)
 
-        # 1: product + category + company + profile + user (select_related)
-        # 2: the product's first image
-        with self.assertNumQueries(2):
+        # 1: product + category + exporter, profile and company
+        # (select_related); the image path is a column of the product.
+        with self.assertNumQueries(1):
             self.client.get(self.detail_url(self.product.id))
 
     def test_unknown_product_returns_404(self, create_client):
@@ -270,7 +263,7 @@ def make_catalogue():
     )
     category = Category.objects.create(name='Packaging')
     available = Product.objects.create(
-        company=company,
+        exporter=exporter,
         category=category,
         name='Kraft Boxes',
         description='Recycled kraft boxes.',
@@ -281,7 +274,7 @@ def make_catalogue():
         is_available=True,
     )
     unavailable = Product.objects.create(
-        company=company,
+        exporter=exporter,
         category=category,
         name='Old Boxes',
         description='Discontinued.',
@@ -335,9 +328,8 @@ class ProductListViewTests(UnmanagedTablesTestCase):
         bucket.create_signed_url.return_value = {
             'signedURL': 'https://signed.example/boxes'
         }
-        ProductImage.objects.create(
-            product=self.data['available'],
-            storage_path='products/boxes.png',
+        Product.objects.filter(id=self.data['available'].id).update(
+            image_path='products/boxes.png'
         )
         self.client.force_authenticate(self.data['importer'])
 
@@ -378,9 +370,8 @@ class ProductListViewTests(UnmanagedTablesTestCase):
     ):
         bucket = create_client.return_value.storage.from_.return_value
         bucket.create_signed_url.side_effect = RuntimeError('storage down')
-        ProductImage.objects.create(
-            product=self.data['available'],
-            storage_path='products/boxes.png',
+        Product.objects.filter(id=self.data['available'].id).update(
+            image_path='products/boxes.png'
         )
         self.client.force_authenticate(self.data['importer'])
 
@@ -424,7 +415,7 @@ class ProductSearchFilterTests(UnmanagedTablesTestCase):
             country='Türkiye',
         )
         cls.cotton = Product.objects.create(
-            company=company,
+            exporter=exporter,
             category=cls.data['category'],
             name='Cotton Fabric',
             description='Combed cotton.',
@@ -436,7 +427,7 @@ class ProductSearchFilterTests(UnmanagedTablesTestCase):
         )
         # Its name contains the other supplier's name ("Packaging").
         cls.tape = Product.objects.create(
-            company=company,
+            exporter=exporter,
             category=cls.data['category'],
             name='Packaging Tape',
             description='Strong tape.',
@@ -599,15 +590,10 @@ class ProductCreateViewTests(UnmanagedTablesTestCase):
         self.assertEqual(body['product']['image_path'], 'products/new.png')
 
         product = Product.objects.get(id=body['product']['id'])
-        self.assertEqual(product.company, self.data['company'])
+        self.assertEqual(product.exporter, self.data['exporter'])
         self.assertEqual(product.price, Decimal('1.20'))
         self.assertTrue(product.is_available)
-        self.assertEqual(
-            list(product.productimage_set.values_list(
-                'storage_path', flat=True
-            )),
-            ['products/new.png'],
-        )
+        self.assertEqual(product.image_path, 'products/new.png')
 
     def test_unavailable_choice_is_stored(self, upload):
         upload.return_value = 'products/new.png'
@@ -692,9 +678,8 @@ class MissingSupabaseConfigurationTests(UnmanagedTablesTestCase):
     @classmethod
     def setUpTestData(cls):
         cls.data = make_catalogue()
-        ProductImage.objects.create(
-            product=cls.data['available'],
-            storage_path='products/boxes.png',
+        Product.objects.filter(id=cls.data['available'].id).update(
+            image_path='products/boxes.png'
         )
 
     def setUp(self):

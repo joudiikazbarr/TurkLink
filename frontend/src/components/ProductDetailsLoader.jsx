@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import ProductDetails from './ProductDetails.jsx'
+import { getProductDetails } from '../services/productService.js'
 import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
 import Spinner from './ui/Spinner.jsx'
-import { getProductDetails } from '../services/productService.js'
+import ProductDetails from './ProductDetails.jsx'
 
-// Loads one product and its exporter profile from the database (through
-// the product details API), then shows the existing ProductDetails page.
 function ProductDetailsLoader({ productId, userName, onBack }) {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
@@ -27,7 +25,6 @@ function ProductDetailsLoader({ productId, userName, onBack }) {
     }
   }, [productId, attempt])
 
-  // Ignore a result that belongs to another product or an earlier attempt.
   const current = result?.productId === productId && result?.attempt === attempt
     ? result
     : null

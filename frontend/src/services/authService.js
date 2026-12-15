@@ -1,12 +1,12 @@
 const API_BASE_URL = '/api/v1/auth'
 
 // Read Django's CSRF token from the browser cookies.
-function getCSRFToken() {
+export function getCsrfToken() {
   const cookie = document.cookie
     .split('; ')
     .find((row) => row.startsWith('csrftoken='))
 
-  return cookie ? decodeURIComponent(cookie.split('=')[1]) : null
+  return cookie ? decodeURIComponent(cookie.split('=').slice(1).join('=')) : null
 }
 
 // Error carrying the HTTP status, so callers can tell
@@ -21,7 +21,7 @@ export class AuthError extends Error {
 
 // Send requests to Django.
 async function authRequest(endpoint, options = {}) {
-  const csrfToken = getCSRFToken()
+  const csrfToken = getCsrfToken()
 
   const headers = {
     'Content-Type': 'application/json',

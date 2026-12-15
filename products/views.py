@@ -15,6 +15,8 @@ from .serializers import (
 )
 from .storage import upload_product_image, delete_product_image
 
+logger = logging.getLogger(__name__)
+
 
 class ProductCreateView(APIView):
     permission_classes = [IsAuthenticated]
@@ -64,11 +66,21 @@ class ProductCreateView(APIView):
                 )
 
         except Exception:
+            # The database changes are rolled back by transaction.atomic().
+            # Log the cause (user id only, no request data) for the Render logs.
+            logger.exception(
+                "Product creation failed for user %s.",
+                request.user.pk
+            )
+
             if uploaded_image_path:
                 try:
                     delete_product_image(uploaded_image_path)
                 except Exception:
-                    pass
+                    logger.exception(
+                        "Could not delete the uploaded image of a failed "
+                        "product creation; it may be left in Supabase Storage."
+                    )
 
             return Response(
                 {"detail": "Product creation failed. Please try again."},
@@ -169,6 +181,8 @@ class ProductDetailView(APIView):
             )
 
         try:
+            # One query for the product, its category and the exporter's
+            # company, profile and user (shown in the exporter profile).
             product = Product.objects.select_related(
                 "category",
                 "exporter",

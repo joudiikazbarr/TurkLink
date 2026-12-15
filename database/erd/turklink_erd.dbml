@@ -1,65 +1,66 @@
-
-Table accounts_user {
-  id bigint [pk, increment]
-  password varchar [not null]
-  last_login timestamptz
-  is_superuser boolean [not null]
-  username varchar [not null, unique]
-  first_name varchar [not null]
-  last_name varchar [not null]
-  email varchar [not null]
-  is_staff boolean [not null]
-  is_active boolean [not null]
-  date_joined timestamptz [not null]
-  role varchar [not null]
+Project TurkLink {
+  database_type: 'PostgreSQL'
+  Note: 'TurkLink B2B Marketplace Database'
 }
 
+// 1. Django User
+Table accounts_user {
+  id bigint [pk, increment]
+  password varchar
+  last_login timestamptz
+  is_superuser boolean
+  username varchar [unique]
+  first_name varchar
+  last_name varchar
+  email varchar
+  is_staff boolean
+  is_active boolean
+  date_joined timestamptz
+  role varchar
+}
+
+// 2. User Profiles
 Table profiles {
   id bigint [pk, increment]
   user_id bigint [not null, unique]
   full_name varchar
-  role varchar [not null]
+  role varchar
   phone_number varchar
   preferred_language varchar
-  created_at timestamptz [not null, default: `now()`]
-  updated_at timestamptz [not null, default: `now()`]
-
-  checks {
-    `role IN ('importer', 'exporter')`
-  }
+  created_at timestamptz
+  updated_at timestamptz
 }
 
+// 3. Companies
 Table companies {
   id bigint [pk, increment]
   profile_id bigint [not null, unique]
-  company_name varchar [not null]
+  company_name varchar
   country varchar
-  city varchar
+  city varchar(100)
   address text
-  description text
+  verification_status varchar
+  created_at timestamptz
   logo_path text
+  description text
   business_type varchar
   industry varchar
   year_established integer
   website varchar
   tax_id varchar
-  export_countries varchar[]
-  lead_time integer
-  verification_status varchar [default: 'pending']
-  created_at timestamptz [not null, default: `now()`]
-
-  checks {
-    `verification_status IN ('pending', 'approved', 'rejected')`
-  }
+  export_countries text
+  lead_time integer [note: 'Lead time in days']
 }
 
+// 4. Categories
 Table categories {
   id bigint [pk, increment]
   name varchar [not null, unique]
   description text
-  created_at timestamptz [not null, default: `now()`]
+  created_at timestamptz
 }
 
+// 5. Company Categories
 Table company_categories {
   id bigint [pk, increment]
   company_id bigint [not null]
@@ -70,20 +71,20 @@ Table company_categories {
   }
 }
 
+// 6. Products
 Table products {
   id bigint [pk, increment]
   category_id bigint [not null]
   exporter_id bigint [not null]
   name varchar [not null]
   description text [not null]
-  price numeric(12,2)
+  price numeric(12,2) [not null]
   currency varchar [not null]
-  available_quantity numeric [not null, default: 0]
+  available_quantity numeric [not null]
   measurement_unit varchar [not null]
-  is_available boolean [not null, default: true]
-  image_path text
-  created_at timestamptz [not null, default: `now()`]
-  updated_at timestamptz [not null, default: `now()`]
+  is_available boolean [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
 
   checks {
     `available_quantity >= 0`
@@ -91,16 +92,27 @@ Table products {
   }
 }
 
+// 7. Product Images
+Table product_images {
+  id bigint [pk, increment]
+  product_id bigint [not null]
+  storage_path text [not null]
+  created_at timestamptz
+}
+
+// 8. RFQs
 Table rfqs {
   id bigint [pk, increment]
   buyer_company_id bigint [not null]
   product_id bigint [not null]
-  quantity integer [not null]
-  target_price numeric(12,2)
+  title varchar [not null]
   description text
+  quantity numeric [not null]
+  delivery_location text [not null]
+  required_delivery_date date [not null]
   status varchar [not null, default: 'pending']
-  created_at timestamptz [not null, default: `now()`]
-  updated_at timestamptz [not null, default: `now()`]
+  created_at timestamptz
+  updated_at timestamptz
 
   checks {
     `quantity > 0`
@@ -108,58 +120,63 @@ Table rfqs {
   }
 }
 
+// 9. Conversations
 Table conversations {
   id bigint [pk, increment]
   importer_company_id bigint [not null]
   exporter_company_id bigint [not null]
   rfq_id bigint
   product_id bigint
-  created_at timestamptz [not null, default: `now()`]
-  updated_at timestamptz [not null, default: `now()`]
+  created_at timestamptz
+  updated_at timestamptz
 
   checks {
     `importer_company_id <> exporter_company_id`
   }
 }
 
+// 10. Messages
 Table messages {
   id bigint [pk, increment]
   conversation_id bigint [not null]
   sender_company_id bigint [not null]
   message_text text
-  created_at timestamptz [not null, default: `now()`]
+  created_at timestamptz
 }
 
+// 11. Message Attachments
 Table message_attachments {
   id bigint [pk, increment]
   message_id bigint [not null]
-  file_name varchar [not null]
+  file_name varchar
   storage_path text [not null]
   file_type varchar
-  created_at timestamptz [not null, default: `now()`]
+  created_at timestamptz
 }
 
 // Relationships
 
-Ref: profiles.user_id - accounts_user.id
+Ref: profiles.user_id > accounts_user.id
 
-Ref: companies.profile_id - profiles.id
+Ref: companies.profile_id > profiles.id [delete: cascade]
 
-Ref: company_categories.company_id > companies.id
-Ref: company_categories.category_id > categories.id
+Ref: company_categories.company_id > companies.id [delete: cascade]
+Ref: company_categories.category_id > categories.id [delete: cascade]
 
-Ref: products.category_id > categories.id
+Ref: products.category_id > categories.id [delete: restrict]
 Ref: products.exporter_id > accounts_user.id
+
+Ref: product_images.product_id > products.id [delete: cascade]
 
 Ref: rfqs.buyer_company_id > companies.id
 Ref: rfqs.product_id > products.id
 
 Ref: conversations.importer_company_id > companies.id
 Ref: conversations.exporter_company_id > companies.id
-Ref: conversations.rfq_id > rfqs.id
-Ref: conversations.product_id > products.id
+Ref: conversations.rfq_id > rfqs.id [delete: set null]
+Ref: conversations.product_id > products.id [delete: set null]
 
-Ref: messages.conversation_id > conversations.id
+Ref: messages.conversation_id > conversations.id [delete: cascade]
 Ref: messages.sender_company_id > companies.id
 
-Ref: message_attachments.message_id > messages.id
+Ref: message_attachments.message_id > messages.id [delete: cascade]

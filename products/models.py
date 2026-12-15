@@ -58,55 +58,15 @@ class Company(models.Model):
         null=True
     )
 
-    address = models.TextField(
-        blank=True,
-        null=True
-    )
-
-    verification_status = models.CharField(
-        max_length=20,
-        blank=True,
-        null=True
-    )
-
-    logo_path = models.TextField(
-        blank=True,
-        null=True
-    )
-
-    description = models.TextField(
-        blank=True,
-        null=True
-    )
-
-    business_type = models.CharField(
-        max_length=100,
-        blank=True,
-        null=True
-    )
-
-    industry = models.CharField(
-        max_length=100,
-        blank=True,
-        null=True
-    )
-
-    year_established = models.IntegerField(
-        blank=True,
-        null=True
-    )
-
-    website = models.CharField(
-        max_length=255,
-        blank=True,
-        null=True
-    )
-
-    tax_id = models.CharField(
-        max_length=100,
-        blank=True,
-        null=True
-    )
+    address = models.TextField(blank=True, null=True)
+    verification_status = models.CharField(max_length=20, blank=True, null=True)
+    logo_path = models.TextField(blank=True, null=True)
+    description = models.TextField(blank=True, null=True)
+    business_type = models.CharField(max_length=100, blank=True, null=True)
+    industry = models.CharField(max_length=100, blank=True, null=True)
+    year_established = models.IntegerField(blank=True, null=True)
+    website = models.CharField(max_length=255, blank=True, null=True)
+    tax_id = models.CharField(max_length=100, blank=True, null=True)
 
     export_countries = ArrayField(
         base_field=models.TextField(),
@@ -125,11 +85,7 @@ class Category(models.Model):
     id = models.BigAutoField(primary_key=True)
 
     name = models.CharField(max_length=100, unique=True)
-    description = models.TextField(
-        blank=True,
-        null=True
-    )
-
+    description = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(db_default=Now())
 
     class Meta:
@@ -140,10 +96,10 @@ class Category(models.Model):
 class Product(models.Model):
     id = models.BigAutoField(primary_key=True)
 
-    company = models.ForeignKey(
-        Company,
-        on_delete=models.DB_CASCADE,
-        db_column='company_id'
+    exporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.DO_NOTHING,
+        db_column='exporter_id'
     )
 
     category = models.ForeignKey(
@@ -156,10 +112,12 @@ class Product(models.Model):
     description = models.TextField()
     price = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=10)
+
     available_quantity = models.DecimalField(
         max_digits=20,
         decimal_places=0
     )
+
     measurement_unit = models.TextField()
     is_available = models.BooleanField()
 
@@ -181,7 +139,6 @@ class ProductImage(models.Model):
     )
 
     storage_path = models.TextField()
-
     created_at = models.DateTimeField(db_default=Now())
 
     class Meta:

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
+import MyProducts from './MyProducts.jsx'
 import Products from './Products.jsx'
+import ReceivedPriceRequestsPage from './ReceivedPriceRequestsPage.jsx'
 import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
@@ -30,19 +32,27 @@ const dashboardNavigationItems = [
   { label: 'Dashboard', icon: 'home', group: 'WORKSPACE' },
   { label: 'Find Suppliers', icon: 'searchUser', group: 'WORKSPACE' },
   { label: 'Products', icon: 'layers', group: 'WORKSPACE' },
+  { label: 'My Products', icon: 'layers', group: 'WORKSPACE' },
   { label: 'My RFQs', icon: 'document', group: 'WORKSPACE' },
   { label: 'Messages', icon: 'message', group: 'WORKSPACE' },
   { label: 'Settings', icon: 'settings', group: 'ACCOUNT' },
 ]
 
 function getNavigationLabel(label, role) {
-  return role === 'Exporter' && label === 'Find Suppliers' ? 'Find Buyers' : label
+  if (role === 'Exporter' && label === 'Find Suppliers') return 'Find Buyers'
+  if (role === 'Exporter' && label === 'My RFQs') return 'Received Price Requests'
+  return label
 }
 
 function Sidebar({ role, currentPage, onNavigate }) {
   const groups = ['WORKSPACE', 'ACCOUNT'].map((title) => ({
     title,
-    items: dashboardNavigationItems.filter((item) => item.group === title),
+    items: dashboardNavigationItems.filter((item) => (
+      item.group === title
+      && (role === 'Exporter'
+        ? item.label !== 'Products'
+        : item.label !== 'My Products')
+    )),
   }))
 
   return (
@@ -482,7 +492,7 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
   const firstName = userName.trim().split(/\s+/)[0]
   const pageTitle = role === 'Exporter' && currentPage === 'Find Suppliers'
     ? 'Find Buyers'
-    : currentPage
+    : getNavigationLabel(currentPage, role)
 
   useEffect(() => {
     const greetingTimer = window.setInterval(() => {
@@ -537,7 +547,9 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
                 onCreate={() => setRfqOpen(true)}
               />
             </div>
-          ) : currentPage === 'Products' ? (
+          ) : role === 'Exporter' && (currentPage === 'Products' || currentPage === 'My Products') ? (
+            <MyProducts userName={userName} />
+          ) : currentPage === 'Products' && role === 'Importer' ? (
             <Products userName={userName} role={role} />
           ) : currentPage === 'Find Suppliers' ? (
             <FindSuppliersPage
@@ -546,6 +558,8 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
               searchValue={globalSearch}
               onSearchChange={setGlobalSearch}
             />
+          ) : role === 'Exporter' && currentPage === 'My RFQs' ? (
+            <ReceivedPriceRequestsPage />
           ) : (
             <PlaceholderPage title={pageTitle} onBack={() => setCurrentPage('Dashboard')} />
           )}

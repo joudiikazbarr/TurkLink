@@ -9,9 +9,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Profile, Company, Product, ProductImage
+from .models import Product, ProductImage
 from .serializers import (
     ProductCreateSerializer,
+    ProductUpdateSerializer,
     ProductListSerializer,
     ProductDetailSerializer,
     ProductSearchSerializer
@@ -41,16 +42,6 @@ class ProductCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        try:
-            profile = Profile.objects.get(user=request.user)
-            company = Company.objects.get(profile=profile)
-
-        except (Profile.DoesNotExist, Company.DoesNotExist):
-            return Response(
-                {"detail": "Your account is not linked to a company."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         data = serializer.validated_data
         uploaded_image_path = None
 
@@ -58,7 +49,7 @@ class ProductCreateView(APIView):
             with transaction.atomic():
 
                 product = Product.objects.create(
-                    company=company,
+                    exporter=request.user,
                     category_id=data["category_id"],
                     name=data["name"],
                     description=data["description"],
@@ -164,7 +155,9 @@ class ProductListView(ProductCreateView):
             is_available=True
         ).select_related(
             "category",
-            "company"
+            "exporter",
+            "exporter__profile",
+            "exporter__profile__company"
         ).order_by("id")
 
         products = filter_products(
@@ -184,8 +177,40 @@ class ProductListView(ProductCreateView):
         )
 
 
+class MyProductsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        if request.user.role != "exporter":
+            return Response(
+                {"detail": "Only exporters can view their products."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        products = Product.objects.filter(
+            exporter=request.user
+        ).select_related(
+            "category",
+            "exporter",
+            "exporter__profile",
+            "exporter__profile__company"
+        ).order_by("id")
+
+        serializer = ProductDetailSerializer(
+            products,
+            many=True
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
+
 class ProductDetailView(APIView):
     permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
 
     def get(self, request, product_id):
 
@@ -200,7 +225,9 @@ class ProductDetailView(APIView):
             # company, profile and user (shown in the exporter profile).
             product = Product.objects.select_related(
                 "category",
-                "company__profile__user"
+                "exporter",
+                "exporter__profile",
+                "exporter__profile__company"
             ).get(
                 id=product_id,
                 is_available=True
@@ -218,3 +245,184 @@ class ProductDetailView(APIView):
             serializer.data,
             status=status.HTTP_200_OK
         )
+
+    def put(self, request, product_id):
+        return self.update_product(request, product_id, partial=False)
+
+    def patch(self, request, product_id):
+        return self.update_product(request, product_id, partial=True)
+
+    def update_product(self, request, product_id, partial):
+
+        if request.user.role != "exporter":
+            return Response(
+                {"detail": "Only exporters can update products."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        product = Product.objects.filter(
+            id=product_id,
+            exporter=request.user
+        ).first()
+
+        if product is None:
+            return Response(
+                {"detail": "Product not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = ProductUpdateSerializer(
+            data=request.data,
+            partial=partial
+        )
+
+        if not serializer.is_valid():
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        data = serializer.validated_data
+        new_image_path = None
+        old_image_path = None
+
+        try:
+            with transaction.atomic():
+
+                if "image" in data:
+                    new_image_path = upload_product_image(data["image"])
+
+                    old_image = product.productimage_set.order_by("id").first()
+
+                    if old_image:
+                        old_image_path = old_image.storage_path
+                        old_image.storage_path = new_image_path
+                        old_image.save(update_fields=["storage_path"])
+                    else:
+                        ProductImage.objects.create(
+                            product=product,
+                            storage_path=new_image_path
+                        )
+
+                for field in [
+                    "name",
+                    "description",
+                    "price",
+                    "currency",
+                    "available_quantity",
+                    "measurement_unit"
+                ]:
+                    if field in data:
+                        setattr(product, field, data[field])
+
+                if "category_id" in data:
+                    product.category_id = data["category_id"]
+
+                if "availability" in data:
+                    product.is_available = (
+                        data["availability"] == "Available"
+                    )
+
+                product.save()
+
+        except Exception:
+            if new_image_path:
+                try:
+                    delete_product_image(new_image_path)
+                except Exception:
+                    pass
+
+            return Response(
+                {"detail": "Product update failed. Please try again."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+        if old_image_path:
+            try:
+                delete_product_image(old_image_path)
+            except Exception:
+                pass
+
+        product.refresh_from_db()
+
+        return Response(
+            {
+                "message": "Product updated successfully.",
+                "product": ProductDetailSerializer(product).data
+            },
+            status=status.HTTP_200_OK
+        )
+
+    def delete(self, request, product_id):
+
+        if request.user.role != "exporter":
+            return Response(
+                {"detail": "Only exporters can delete products."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        product = Product.objects.filter(
+            id=product_id,
+            exporter=request.user
+        ).first()
+
+        if product is None:
+            return Response(
+                {"detail": "Product not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM rfqs
+                        WHERE product_id = %s
+                    )
+                    """,
+                    [product.id]
+                )
+                has_rfqs = cursor.fetchone()[0]
+
+            if has_rfqs:
+                product.is_available = False
+                product.save(update_fields=["is_available"])
+
+                return Response(
+                    {
+                        "message": (
+                            "Product is linked to RFQs and was marked "
+                            "as unavailable instead of being deleted."
+                        )
+                    },
+                    status=status.HTTP_200_OK
+                )
+
+            image_paths = list(
+                product.productimage_set.values_list(
+                    "storage_path",
+                    flat=True
+                )
+            )
+
+            with transaction.atomic():
+                product.delete()
+
+            for image_path in image_paths:
+                try:
+                    delete_product_image(image_path)
+                except Exception:
+                    pass
+
+            return Response(
+                {"message": "Product deleted successfully."},
+                status=status.HTTP_200_OK
+            )
+
+        except Exception:
+            return Response(
+                {"detail": "Product deletion failed. Please try again."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )

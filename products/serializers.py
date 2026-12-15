@@ -87,6 +87,10 @@ class ProductCreateSerializer(serializers.Serializer):
         return image
 
 
+class ProductUpdateSerializer(ProductCreateSerializer):
+    image = serializers.ImageField(required=False)
+
+
 class ProductListSerializer(serializers.ModelSerializer):
     category = serializers.CharField(
         source="category.name",

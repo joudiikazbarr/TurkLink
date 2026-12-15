@@ -1,5 +1,3 @@
-// Product image with a placeholder: the products API returns
-// "image": null when a product has no image.
 function ProductImage({ src, alt, className = '' }) {
   if (src) {
     return <img className={className} src={src} alt={alt} />

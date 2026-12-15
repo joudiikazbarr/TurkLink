@@ -1,9 +1,4 @@
-Project TurkLink {
-  database_type: 'PostgreSQL'
-  Note: 'TurkLink B2B Marketplace Database'
-}
 
-// 1. Django User
 Table accounts_user {
   id bigint [pk, increment]
   password varchar(128) [not null]
@@ -19,7 +14,6 @@ Table accounts_user {
   role varchar(10) [not null]
 }
 
-// 2. User Profiles
 Table profiles {
   id bigint [pk, increment]
   full_name varchar(100)
@@ -35,7 +29,6 @@ Table profiles {
   }
 }
 
-// 3. Companies
 Table companies {
   id bigint [pk, increment]
   profile_id bigint [not null, unique]
@@ -60,15 +53,13 @@ Table companies {
   }
 }
 
-// 4. Categories
 Table categories {
   id bigint [pk, increment]
   name varchar(100) [not null, unique]
   description text
-  created_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
 }
 
-// 5. Company Categories
 Table company_categories {
   id bigint [pk, increment]
   company_id bigint [not null]
@@ -79,7 +70,6 @@ Table company_categories {
   }
 }
 
-// 6. Products
 Table products {
   id bigint [pk, increment]
   category_id bigint [not null]
@@ -96,28 +86,16 @@ Table products {
   image_path text
 
   checks {
-    `available_quantity >= 0`
     `price >= 0`
+    `available_quantity >= 0`
   }
 }
 
-// 7. Product Images
-Table product_images {
-  id bigint [pk, increment]
-  product_id bigint [not null]
-  storage_path text [not null]
-  created_at timestamptz
-}
-
-// 8. RFQs
 Table rfqs {
   id bigint [pk, increment]
   buyer_company_id bigint [not null]
   description text
-  quantity numeric [not null]
-  delivery_location text [not null]
-  required_delivery_date date [not null]
-  status varchar [not null, default: 'pending']
+  status varchar(20) [not null, default: 'pending']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
   product_id bigint [not null]
@@ -125,12 +103,11 @@ Table rfqs {
   target_price numeric(12,2)
 
   checks {
-    `quantity > 0`
     `status IN ('pending', 'offers_received', 'pending_review', 'accepted', 'closed')`
+    `quantity > 0`
   }
 }
 
-// 9. Conversations
 Table conversations {
   id bigint [pk, increment]
   importer_company_id bigint [not null]
@@ -145,16 +122,14 @@ Table conversations {
   }
 }
 
-// 10. Messages
 Table messages {
   id bigint [pk, increment]
   conversation_id bigint [not null]
   sender_company_id bigint [not null]
   message_text text
-  created_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
 }
 
-// 11. Message Attachments
 Table message_attachments {
   id bigint [pk, increment]
   message_id bigint [not null]
@@ -164,29 +139,31 @@ Table message_attachments {
   created_at timestamptz [not null, default: `now()`]
 }
 
-// Relationships
-
+// Profiles
 Ref: profiles.user_id > accounts_user.id
+Ref: companies.profile_id > profiles.id [delete: cascade]
 
-Ref: companies.profile_id - profiles.id [delete: cascade]
-
+// Company categories
 Ref: company_categories.company_id > companies.id [delete: cascade]
 Ref: company_categories.category_id > categories.id [delete: cascade]
 
+// Products
 Ref: products.category_id > categories.id [delete: restrict]
 Ref: products.exporter_id > accounts_user.id
 
-Ref: product_images.product_id > products.id [delete: cascade]
-
+// RFQs
 Ref: rfqs.buyer_company_id > companies.id
 Ref: rfqs.product_id > products.id
 
+// Conversations
 Ref: conversations.importer_company_id > companies.id
 Ref: conversations.exporter_company_id > companies.id
 Ref: conversations.rfq_id > rfqs.id [delete: set null]
 Ref: conversations.product_id > products.id [delete: set null]
 
+// Messages
 Ref: messages.conversation_id > conversations.id [delete: cascade]
 Ref: messages.sender_company_id > companies.id
 
+// Message attachments
 Ref: message_attachments.message_id > messages.id [delete: cascade]

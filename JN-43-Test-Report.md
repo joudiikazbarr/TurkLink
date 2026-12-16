@@ -1,139 +1,182 @@
-# JN-43 – Test Search, Filters, and Empty Results
+JN-43 – Test Search, Filters, and Empty Results
 
-**Project:** TurkLink B2B Trading Platform  
-**Jira Task:** JN-43 – Test Search, Filters, and Empty Results  
-**Parent Story (reference only):** JN-37 – Search and Filter Products  
-**Test Method:** Manual UI testing  
-**Accounts Used:** Importer and Exporter  
-**Report Date:** 2026-12-16  
-**Report Status:** Testing documented; some acceptance criteria remain partially verified or unverified.
+1. Test Execution Report
 
----
+Status: Partially Tested – Pending Verification
 
-## 1. Scope
+2. Test Basis
 
-This report covers only JN-43 and its Definition of Done:
+The testing was based on:
 
-1. Main scenarios
-2. Validation
-3. Persistence
-4. Access restrictions
+- JN-43 Definition of Done:
+  - Main Scenarios
+  - Validation
+  - Persistence
+  - Access Restrictions
+- JN-37 Acceptance Criteria.
+- Importer Product Discovery & Quote Request User Flow.
+- Backend Requirements Report.
 
-JN-37 is used only as reference context. Product creation, editing, deletion, general authentication, deployment, and unrelated dashboard functionality are outside this task.
+3. Test Results
 
-## 2. Confirmed Requirements
+MS-01 – Search for an Existing Product
 
-### Search
-- Search by product name.
-- Support partial-name matching.
-- Search must be case-insensitive.
-- Letters, numbers, and special characters must be accepted.
-- A search with no matching products must not display unrelated products or cause an error.
+Role: Importer
 
-### Filters
-The Importer product-discovery page must provide:
-- Category
-- Country
-- Minimum Price (USD)
-- Maximum Price (USD)
-- Clear Filters
+Test: Search for "Anatolia Cotton Fabric".
 
-Filters must work together, and displayed products must satisfy all selected conditions.
+Expected Result: Only products matching the search query should appear.
 
-### Empty Results
-The required empty-results text is:
+Actual Result: Two product cards remained visible, including a product that did not match the search query.
 
-> No products found. Try adjusting your search or filters.
+Status: Not Passed.
 
-Non-matching products must be hidden.
+MS-02 – Search for a Non-Existing Product
 
-### Validation
-- Accept letters, numbers, and special characters.
-- A query with no match must be handled without an error.
-- No minimum input length is required unless the team specifies one.
+Role: Importer
 
-### Persistence
-Search terms and filters are allowed to reset to their default state after refresh. Retaining them after refresh is not required.
+Test: Search for "ZZZ999_NoProduct".
 
-### Access Restrictions
-- Product discovery search and filters are intended for Importer.
-- Exporter uses the role-specific product catalog.
-- Search and filters must not expose products the current user is not authorized to access.
+Expected Result: The system should display a clear empty-results state.
 
----
+Actual Result: The same product cards remained visible. No clear empty-results message was displayed.
 
-## 3. Test Execution Results
+Status: Not Passed.
 
-### 3.1 Main Scenarios
+MS-03 – Empty Search Query
 
-| ID | Test | Expected Result | Observed Result | Status |
-|---|---|---|---|---|
-| MS-01 | Open Products as Importer | Importer product-discovery page is displayed. | Products page opened and displayed the product search field, Category, Country, Min Price, Max Price, and Clear Filters. | Passed |
-| MS-02 | Search for an existing product | Only matching products should remain visible; partial matching should work. | Earlier search attempt did not consistently narrow the displayed product cards. A separate controlled partial-name test on the final product page was not confirmed. | Not fully verified |
-| MS-03 | Search for a non-existing term (`ZZZ999`) | No unrelated products should appear; an empty-results message should be displayed. | The product list became empty and the page displayed “No products found” with guidance to adjust the search or filters. | Partially passed — wording differs from the exact required text |
-| MS-04 | Select Category = Textiles & Fabrics | Only products in the selected category should appear. | The category filter was available and used during the filter tests. | Observed; isolated category-only result not separately confirmed |
-| MS-05 | Select Country = Türkiye | Only products from the selected country should appear. | Türkiye was selected during the combined-filter test. | Observed in combined test |
-| MS-06 | Apply combined filters: Category = Textiles & Fabrics, Country = Türkiye, Min Price = 20 USD, Max Price = 30 USD | Every displayed product must satisfy all selected conditions. | Two products were displayed: Anatolia Cotton Fabric ($25.50) and Cotton Fabric Test ($25.50). | Passed for the tested combination |
-| MS-07 | Apply a price range with no matching products | No unrelated products should appear and the empty-results state should be displayed. | A tested price/filter combination returned “No products found.” | Observed |
-| MS-08 | Click Clear Filters | All filters return to their default values and the default product list is restored. | After clearing the filters, the default list returned and showed 5 of 5 products. | Passed |
+Test: Open the Products page without entering a search query.
 
-### 3.2 Validation
+Expected Result: The default product listing should be displayed.
 
-| ID | Test | Expected Result | Observed Result | Status |
-|---|---|---|---|---|
-| VA-01 | Enter a search term containing special characters/numbers | Input is accepted; the page must not crash and must show matching results or the empty state. | Special-character input was accepted. No crash was observed. The no-match state was later observed for `ZZZ999`. | Partially passed |
-| VA-02 | Enter a negative minimum price (`-10`) | Input should be handled safely; invalid values must not cause an application error. | The negative value was accepted by the field and the product list remained visible. No crash was observed. Whether negative values should be rejected or normalized is not specified in the confirmed requirements. | Observed; expected handling not specified |
-| VA-03 | Verify case-insensitive search | Different letter casing should return the same matching product results. | No separate controlled case-variation result was captured. | Not verified |
-| VA-04 | Verify partial product-name search | A partial product name should return matching products. | No separate controlled partial-name result was captured on the final product-discovery page. | Not verified |
-| VA-05 | Verify exact empty-results message | The exact required sentence should be displayed. | The UI displayed “No products found” and additional guidance, but the full text was not identical to the specified sentence. | Partially passed — text mismatch |
+Actual Result: Available products remained visible.
 
-### 3.3 Persistence
+Status: Observed.
 
-| ID | Test | Expected Result | Observed Result | Status |
-|---|---|---|---|---|
-| PE-01 | Refresh the page after using search/filters | Search terms and filters may reset to default after refresh. | After refresh, the application returned to the default/dashboard view and the previous search/filter state was no longer present. | Passed |
+MS-04 – Search Scope Options
 
-Resetting after refresh is allowed by the confirmed team requirement and is not a failure.
+Test: Open the global search scope options.
 
-### 3.4 Access Restrictions
+Actual Result: The following options were visible:
 
-| ID | Test | Expected Result | Observed Result | Status |
-|---|---|---|---|---|
-| AR-01 | Open Products as Importer | Importer should access product discovery and its search/filter controls. | Importer opened the Products page and the product search/filter controls were visible. | Passed — UI access observed |
-| AR-02 | Open the product area as Exporter | Exporter should use the role-specific product catalog. | Exporter opened “My Products,” which displayed three product cards and catalog actions (Edit/Delete). At the time of testing, these three products were built-in demo/sample data, not real products loaded from the database, so this observation does not show that the Exporter saw only their own database products. | Passed — role-specific UI observed |
-| AR-03 | Verify Importer-only search/filter restrictions for Exporter | Exporter should not receive Importer-only product-discovery functionality. | The Exporter interface showed “My Products” and catalog controls rather than the Importer product-discovery layout. | Partially verified — UI difference observed; direct denial of Importer-only functions not tested |
-| AR-04 | Verify backend/data authorization | Results and API responses must not expose products outside the current user's permissions. | Backend permission code and API response evidence were not available during this manual UI test. | Not verified |
+- Everything
+- Suppliers
+- RFQs & products
 
-**Important:** Seeing different pages for Importer and Exporter confirms a visible role-specific UI difference. It does not, by itself, prove server-side authorization or API-level data protection.
+Status: Observed.
 
----
+Note: These options represent global search scopes and should not be confused with the dedicated product filters required by JN-37.
 
-## 4. Definition of Done Status
+MS-05 – Search Within RFQs & Products
 
-| Definition of Done | Status | Notes |
-|---|---|---|
-| Main scenarios | Partially complete | Product filters were available; the tested combined filter returned two matching products; Clear Filters restored all five products. Existing-product search and all filter combinations were not fully verified. |
-| Validation | Partially complete | Special characters were accepted without a crash. The empty state appeared, but its wording differed from the exact required sentence. Case-insensitive and partial-name behavior remain unverified. |
-| Persistence | Verified | Resetting search/filter state after refresh is explicitly allowed and was observed. |
-| Access restrictions | Partially verified | Importer and Exporter displayed role-specific product interfaces. Backend/API authorization and explicit denial tests remain unverified. |
+Test: Select "RFQs & products" and search for "Anatolia Cotton Fabric".
 
-## 5. Outstanding Items – JN-43 Only
+Expected Result: Relevant matching results should appear.
 
-1. Verify partial-name and case-insensitive product search with controlled test inputs.
-2. Confirm the exact required empty-results sentence is displayed.
-3. Verify the remaining individual filter cases and additional combined-filter combinations, if required by the task's test coverage.
-4. Verify server-side/API authorization and confirm that unauthorized products cannot be returned to either role.
+Actual Result: Two product cards remained visible, including a non-matching product.
 
-These items are recorded as outstanding because the required evidence was not established during the observed UI tests.
+Status: Not Passed.
 
-## 6. Conclusion
+MS-06 – Products Page Accessibility
 
-Manual UI testing confirmed that the Importer Products page exposes the required product filter controls. The tested combination of Category, Country, minimum price, and maximum price returned two products priced within the selected range. Clear Filters restored the default list of five products. A no-results state was also displayed for a non-matching search, although its wording did not exactly match the required sentence.
+Role: Exporter
 
-The Exporter account displayed a separate My Products catalog with three product cards and Edit/Delete controls. This confirms a visible role-specific interface difference, but does not prove backend/API permission enforcement.
+Test: Open the Products page.
 
-JN-43 should therefore be reported as **partially verified, not fully complete** until the outstanding search, exact-message, and authorization checks are evidenced.
+Actual Result: The Exporter could access the page and view three product cards.
 
----
+Status: Observed.
 
-**Evidence note:** Results were recorded from the manual UI session and screenshots shared in the conversation. Screenshots are not embedded in this Markdown file.
+Note: This confirms page accessibility only. It does not verify backend authorization or role-specific access restrictions.
+
+4. Validation Testing
+
+VA-01 – Unusual Characters
+
+Role: Exporter
+
+Test: Enter "@@@###123" as a search query.
+
+Actual Result: The input was accepted, and the product list remained unchanged.
+
+Status: Observed.
+
+VA-02 – Input Validation Expectations
+
+The expected behavior for unusual characters is not explicitly defined in the provided acceptance criteria. Therefore, no validation failure is concluded from this observation alone.
+
+5. Persistence Testing
+
+PE-01 – Search State After Refresh
+
+Test: Search for "Anatolia Textiles", then refresh the page.
+
+Actual Result: The application returned to the Dashboard, and the search query was no longer visible.
+
+Status: Observed.
+
+Note: Search persistence after refresh is not explicitly required by the provided JN-37 Acceptance Criteria. Therefore, this observation is recorded without treating it as a confirmed requirement failure.
+
+6. Access Restrictions
+
+Both Importer and Exporter users were able to open the Products page during testing.
+
+However, this does not confirm whether backend authorization and role-specific restrictions are correctly enforced.
+
+Backend permission handling has not been fully verified.
+
+7. Code Review Observations
+
+The available "Dashboard.jsx" code was reviewed.
+
+The following observations were identified:
+
+- The global search uses demo data related to suppliers and RFQs.
+- Search scopes include Everything, Suppliers, and RFQs & products.
+- The search behavior appears to be handled on the client side.
+- The reviewed code does not establish the existence of a dedicated product-search implementation.
+- Search state is managed using "useState" and is not persisted after refresh.
+- Empty-state messages exist for some global search results, but this does not verify the dedicated Product Search empty-results behavior.
+- Non-Dashboard routes render placeholder pages in the reviewed code.
+
+The backend product-search implementation and permission handling could not be verified because the relevant backend implementation was not available for review.
+
+8. Product Filters Verification
+
+According to the Backend Requirements Report, the product-search functionality includes:
+
+- Category filter.
+- Country filter.
+- Minimum Price filter.
+- Maximum Price filter.
+- Combined filtering.
+- Clear Filters functionality.
+
+These requirements were identified in the documentation but were not fully verified through the available UI testing.
+
+Therefore, their implementation and behavior remain pending verification.
+
+9. Pending Verification
+
+The following items still require verification:
+
+- Confirm that product search returns only matching products.
+- Verify the empty-results state for products.
+- Verify Category and Country filters.
+- Verify Minimum Price and Maximum Price filters.
+- Verify combined filtering.
+- Verify Clear Filters functionality.
+- Review the backend product-search implementation.
+- Verify backend authorization and role-specific restrictions.
+- Confirm whether search persistence after refresh is expected.
+- Repeat the tests against the dedicated Product Search functionality when available.
+
+10. Conclusion
+
+The testing of JN-43 was partially completed based on the available UI and code observations.
+
+Some search scenarios did not produce the expected results. However, the reviewed global search functionality does not establish whether the dedicated Product Search functionality required by JN-37 has been implemented.
+
+Product filters, backend search behavior, empty-results handling, and access restrictions remain pending verification.
+
+The report records only the tests and observations that were available during this testing session. It does not claim that unperformed tests have been completed.

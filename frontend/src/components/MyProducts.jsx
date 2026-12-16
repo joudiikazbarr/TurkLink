@@ -4,6 +4,11 @@ import Card from './ui/Card.jsx'
 import Input from './ui/Input.jsx'
 import ProductUpdate from './ProductUpdate.jsx'
 import { productsData } from '../data/productsData.js'
+import {
+  deleteProduct,
+  getMyProducts,
+  updateProduct,
+} from '../services/productService.js'
 
 const MAX_PRODUCT_IMAGE_SIZE = 5 * 1024 * 1024
 const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
@@ -17,6 +22,21 @@ const PRODUCT_CATEGORY_NAMES = {
   3: 'Industrial Parts & Components',
 }
 
+// Products saved in the database have numeric ids; the demo products
+// (productsData) use text ids such as 'TR-TEX-001' and exist only on this page.
+function isDatabaseProduct(product) {
+  return Number.isInteger(product?.id)
+}
+
+function getCategoryId(product) {
+  const categoryId = Number(product?.category_id ?? product?.categoryId)
+  if (PRODUCT_CATEGORY_NAMES[categoryId]) return categoryId
+
+  const match = Object.entries(PRODUCT_CATEGORY_NAMES)
+    .find(([, name]) => name === product?.category)
+  return match ? Number(match[0]) : ''
+}
+
 function MyProducts({ products = productsData }) {
   const [productList, setProductList] = useState(() => (
     Array.isArray(products) ? products : []
@@ -27,6 +47,10 @@ function MyProducts({ products = productsData }) {
   const [editImageFile, setEditImageFile] = useState(null)
   const [editError, setEditError] = useState('')
   const [actionNotice, setActionNotice] = useState('')
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [availabilityFilter, setAvailabilityFilter] = useState('')
@@ -52,6 +76,31 @@ function MyProducts({ products = productsData }) {
     imageObjectUrls.current.forEach((url) => URL.revokeObjectURL(url))
   }, [])
 
+  // Load the exporter's real products from the database and show them above
+  // the demo products. If loading fails, the demo products stay as they are.
+  useEffect(() => {
+    let cancelled = false
+
+    getMyProducts()
+      .then((data) => {
+        if (cancelled || !Array.isArray(data)) return
+        const loadedIds = new Set(data.map((product) => product.id))
+        setProductList((currentProducts) => [
+          ...data,
+          ...currentProducts.filter((product) => !loadedIds.has(product.id)),
+        ])
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setLoadError(`Your saved products could not be loaded: ${error.message}`)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   function openEditForm(product) {
     setEditingProduct(product)
     setEditImageFile(null)
@@ -60,6 +109,7 @@ function MyProducts({ products = productsData }) {
   }
 
   function closeEditForm() {
+    if (isSavingEdit) return
     setEditingProduct(null)
     setEditImageFile(null)
     setEditError('')
@@ -67,11 +117,14 @@ function MyProducts({ products = productsData }) {
 
   function openDeleteConfirmation(product) {
     setDeletingProduct(product)
+    setDeleteError('')
     setActionNotice('')
   }
 
   function closeDeleteConfirmation() {
+    if (isDeleting) return
     setDeletingProduct(null)
+    setDeleteError('')
   }
 
   function clearFilters() {
@@ -112,21 +165,74 @@ function MyProducts({ products = productsData }) {
     setActionNotice(message)
   }
 
-  function confirmDelete() {
-    if (!deletingProduct) return
+  async function confirmDelete() {
+    if (!deletingProduct || isDeleting) return
 
     const deletedName = deletingProduct.name || 'Product'
-    setProductList((currentProducts) => currentProducts.filter(
-      (product) => product.id !== deletingProduct.id
-    ))
+
+    if (!isDatabaseProduct(deletingProduct)) {
+      // Demo product: it is not in the database, so remove it from this page only.
+      setProductList((currentProducts) => currentProducts.filter(
+        (product) => product.id !== deletingProduct.id
+      ))
+      setDeletingProduct(null)
+      setActionNotice(
+        `"${deletedName}" was removed from this page only. It has not been deleted from the database.`
+      )
+      return
+    }
+
+    const productId = deletingProduct.id
+    setIsDeleting(true)
+    setDeleteError('')
+
+    let response
+    try {
+      response = await deleteProduct(productId)
+    } catch (error) {
+      // Failed: keep the product card exactly as it is.
+      setDeleteError(error.message)
+      setIsDeleting(false)
+      return
+    }
+
+    // The backend answers 200 both when it deleted the product and when it
+    // kept it as Unavailable because it is linked to price requests (RFQs).
+    // Reload the exporter's products to see which of the two happened.
+    let savedProduct = null
+    let productStillExists = null
+    try {
+      const myProducts = await getMyProducts()
+      savedProduct = Array.isArray(myProducts)
+        ? myProducts.find((product) => product.id === productId) || null
+        : null
+      productStillExists = Boolean(savedProduct)
+    } catch {
+      productStillExists = null
+    }
+
+    if (productStillExists) {
+      setProductList((currentProducts) => currentProducts.map((product) => (
+        product.id === productId ? savedProduct : product
+      )))
+    } else if (productStillExists === false) {
+      setProductList((currentProducts) => currentProducts.filter(
+        (product) => product.id !== productId
+      ))
+    }
+
+    setIsDeleting(false)
     setDeletingProduct(null)
     setActionNotice(
-      `"${deletedName}" was removed from this page only. It has not been deleted from the database.`
+      productStillExists === null
+        ? `${response?.message || 'The product was changed.'} Refresh the page to see its current state.`
+        : response?.message || 'Product deleted successfully.'
     )
   }
 
-  function handleEditSubmit(event) {
+  async function handleEditSubmit(event) {
     event.preventDefault()
+    if (isSavingEdit) return
     const formData = new FormData(event.currentTarget)
     const requiredFields = [
       ['name', 'Product name'],
@@ -164,6 +270,12 @@ function MyProducts({ products = productsData }) {
       return
     }
 
+    const categoryId = Number(formData.get('category'))
+    if (!PRODUCT_CATEGORY_NAMES[categoryId]) {
+      setEditError('Select a valid product category.')
+      return
+    }
+
     if (editImageFile && !ALLOWED_PRODUCT_IMAGE_TYPES.has(editImageFile.type)) {
       setEditError('Product image must be a JPG, PNG, or WebP file.')
       return
@@ -174,6 +286,47 @@ function MyProducts({ products = productsData }) {
       return
     }
 
+    const changes = {
+      name: String(formData.get('name')).trim(),
+      description: String(formData.get('description')).trim(),
+      categoryId,
+      price,
+      availableQuantity,
+      measurementUnit: String(formData.get('measurementUnit')).trim(),
+      availability,
+    }
+
+    if (isDatabaseProduct(editingProduct)) {
+      const productId = editingProduct.id
+      setIsSavingEdit(true)
+      setEditError('')
+
+      let response
+      try {
+        response = await updateProduct(productId, {
+          ...changes,
+          image: editImageFile,
+        })
+      } catch (error) {
+        // Failed: keep the form open and the product card unchanged.
+        setEditError(error.message)
+        setIsSavingEdit(false)
+        return
+      }
+
+      const savedProduct = response?.product
+      setProductList((currentProducts) => currentProducts.map((product) => (
+        product.id === productId && savedProduct ? savedProduct : product
+      )))
+      setActionNotice(response?.message || 'Product updated successfully.')
+      setIsSavingEdit(false)
+      setEditingProduct(null)
+      setEditImageFile(null)
+      setEditError('')
+      return
+    }
+
+    // Demo product: it is not in the database, so change it on this page only.
     const image = editImageFile
       ? URL.createObjectURL(editImageFile)
       : editingProduct.image
@@ -181,12 +334,12 @@ function MyProducts({ products = productsData }) {
 
     const updatedProduct = {
       ...editingProduct,
-      name: String(formData.get('name')).trim(),
-      description: String(formData.get('description')).trim(),
-      category: String(formData.get('category')).trim(),
+      name: changes.name,
+      description: changes.description,
+      category: PRODUCT_CATEGORY_NAMES[categoryId],
       price,
       availableQuantity,
-      measurementUnit: String(formData.get('measurementUnit')).trim(),
+      measurementUnit: changes.measurementUnit,
       availability,
       image,
     }
@@ -638,6 +791,12 @@ function MyProducts({ products = productsData }) {
         Showing <strong>{filteredProducts.length}</strong> of <strong>{productList.length}</strong> products
       </p>
 
+      {loadError && (
+        <p className="my-products-page__form-error" role="alert">
+          {loadError}
+        </p>
+      )}
+
       {actionNotice && (
         <p className="my-products-page__notice" role="status">
           {actionNotice}
@@ -766,7 +925,9 @@ function MyProducts({ products = productsData }) {
               Edit product
             </h2>
             <p className="my-products-page__modal-description">
-              Update the product details shown in this page. Changes are local only.
+              {isDatabaseProduct(editingProduct)
+                ? 'Update the product details. Changes are saved to the database.'
+                : 'This is a sample product. Changes are shown on this page only.'}
             </p>
 
             <div className="my-products-page__form-grid">
@@ -777,13 +938,20 @@ function MyProducts({ products = productsData }) {
                 defaultValue={editingProduct.name || ''}
                 required
               />
-              <Input
-                id="my-products-edit-category"
-                name="category"
-                label="Category"
-                defaultValue={editingProduct.category || ''}
-                required
-              />
+              <div className="my-products-page__form-field">
+                <label htmlFor="my-products-edit-category">Category</label>
+                <select
+                  id="my-products-edit-category"
+                  name="category"
+                  defaultValue={String(getCategoryId(editingProduct))}
+                  required
+                >
+                  <option value="" disabled>Select category</option>
+                  {Object.entries(PRODUCT_CATEGORY_NAMES).map(([id, name]) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
+                </select>
+              </div>
               <div className="my-products-page__form-field my-products-page__form-field--wide">
                 <label htmlFor="my-products-edit-description">Description</label>
                 <textarea
@@ -859,11 +1027,16 @@ function MyProducts({ products = productsData }) {
             )}
 
             <div className="my-products-page__form-actions">
-              <Button type="button" variant="outline" onClick={closeEditForm}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={closeEditForm}
+                disabled={isSavingEdit}
+              >
                 Cancel
               </Button>
-              <Button type="submit" variant="primary">
-                Save Changes
+              <Button type="submit" variant="primary" loading={isSavingEdit}>
+                {isSavingEdit ? 'Saving…' : 'Save Changes'}
               </Button>
             </div>
           </Card>
@@ -899,14 +1072,31 @@ function MyProducts({ products = productsData }) {
               ?
             </p>
             <p className="my-products-page__confirm-local-note">
-              This removes the product from this page only. It will not be deleted from the database.
+              {isDatabaseProduct(deletingProduct)
+                ? 'This deletes the product from the database. A product with price requests is marked as Unavailable instead.'
+                : 'This is a sample product. It is removed from this page only.'}
             </p>
+            {deleteError && (
+              <p className="my-products-page__form-error" role="alert">
+                {deleteError}
+              </p>
+            )}
             <div className="my-products-page__form-actions">
-              <Button type="button" variant="outline" onClick={closeDeleteConfirmation}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={closeDeleteConfirmation}
+                disabled={isDeleting}
+              >
                 Cancel
               </Button>
-              <Button type="button" variant="danger" onClick={confirmDelete}>
-                Confirm Delete
+              <Button
+                type="button"
+                variant="danger"
+                onClick={confirmDelete}
+                loading={isDeleting}
+              >
+                {isDeleting ? 'Deleting…' : 'Confirm Delete'}
               </Button>
             </div>
           </Card>

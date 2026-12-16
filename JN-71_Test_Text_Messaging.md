@@ -2,23 +2,14 @@
 
 ## 1. Task Information
 
-  -----------------------------------------------------------------------
-  Item                                Details
-  ----------------------------------- -----------------------------------
-  Project                             TurkLink
-
-  Assigned task                       JN-71 -- Test Text Messaging
-
-  Parent story (reference only)       JN-65 -- Send and Receive Text
-                                      Messages
-
-  Responsible                         Development Team
-
-  Test date                           16 December 2026
-
-  Test scope                          Sending, receiving, persistence,
-                                      and participant access
-  -----------------------------------------------------------------------
+| Item | Details |
+|---|---|
+| Project | TurkLink |
+| Assigned task | JN-71 -- Test Text Messaging |
+| Parent story (reference only) | JN-65 -- Send and Receive Text Messages |
+| Responsible | Development Team |
+| Test date | 16 December 2026 |
+| Test scope | Sending, receiving, persistence, and participant access |
 
 ## 2. Scope
 
@@ -134,31 +125,12 @@ conversation could not be verified.
 
 ## 5. Summary Against the Definition of Done
 
-  -----------------------------------------------------------------------
-  Definition of Done item Result                  Evidence-based summary
-  ----------------------- ----------------------- -----------------------
-  Sending                 Partial; delivery not   Message bubble appeared
-                          confirmed               for the Importer, while
-                                                  the page stated
-                                                  messages are not
-                                                  delivered or saved.
-
-  Receiving               Not verified            Exporter Messages page
-                                                  showed a placeholder
-                                                  and no test message.
-
-  Persistence             Not passed              The message was absent
-                                                  after the Importer
-                                                  revisited the
-                                                  conversation.
-
-  Participant access      Partially verified      Importer opened the
-                                                  conversation; Exporter
-                                                  opened Messages, but
-                                                  could not access the
-                                                  specific conversation
-                                                  in the tested UI.
-  -----------------------------------------------------------------------
+| Definition of Done item | Result | Evidence-based summary |
+|---|---|---|
+| Sending | Partial; delivery not confirmed | Message bubble appeared for the Importer, while the page stated messages are not delivered or saved. |
+| Receiving | Not verified | Exporter Messages page showed a placeholder and no test message. |
+| Persistence | Not passed | The message was absent after the Importer revisited the conversation. |
+| Participant access | Partially verified | Importer opened the conversation; Exporter opened Messages, but could not access the specific conversation in the tested UI. |
 
 ## 6. Overall Result
 
@@ -179,35 +151,15 @@ independently verified.
 The following screenshots were captured during the test session and are
 available in the conversation:
 
-  -----------------------------------------------------------------------
-  Evidence                            What it shows
-  ----------------------------------- -----------------------------------
-  Evidence 1 -- Importer conversation Conversation page, participant
-                                      cards, existing demo message, and
-                                      demo-only notice.
-
-  Evidence 2 -- Importer message      `merhaba` entered in the message
-  composed                            composer before sending.
-
-  Evidence 3 -- After selecting Send  `merhaba` displayed as a message
-                                      bubble and composer cleared;
-                                      demo-only notice remains visible.
-
-  Evidence 4 -- Exporter dashboard    Exporter account successfully
-                                      signed in.
-
-  Evidence 5 -- Exporter Messages     Messages placeholder; no
-  page                                conversation or test message
-                                      displayed.
-
-  Evidence 6 -- Importer conversation Previous `merhaba` message absent;
-  reopened                            "Start the conversation with
-                                      Exporter" displayed.
-
-  Evidence 7 -- Exporter Messages     Messages placeholder remains; no
-  page rechecked                      specific conversation is available
-                                      in that view.
-  -----------------------------------------------------------------------
+| Evidence | What it shows |
+|---|---|
+| Evidence 1 -- Importer conversation | Conversation page, participant cards, existing demo message, and demo-only notice. |
+| Evidence 2 -- Importer message composed | `merhaba` entered in the message composer before sending. |
+| Evidence 3 -- After selecting Send | `merhaba` displayed as a message bubble and composer cleared; demo-only notice remains visible. |
+| Evidence 4 -- Exporter dashboard | Exporter account successfully signed in. |
+| Evidence 5 -- Exporter Messages page | Messages placeholder; no conversation or test message displayed. |
+| Evidence 6 -- Importer conversation reopened | Previous `merhaba` message absent; "Start the conversation with Exporter" displayed. |
+| Evidence 7 -- Exporter Messages page rechecked | Messages placeholder remains; no specific conversation is available in that view. |
 
 ## 8. Limitations
 
@@ -219,6 +171,13 @@ available in the conversation:
     delivery or persistence.
 -   No code or application functionality was modified as part of this
     task.
+-   These observations reflect the chat interface at the time of testing.
+    PR #42, merged after this test on 16 December 2026, changed the
+    demo-only notice to "Demo only: sample and sent messages stay local;
+    nothing is delivered or saved." and added a sample greeting from the
+    Exporter, so a reopened conversation no longer shows "Start the
+    conversation with Exporter." Messages are still not delivered or
+    saved, so the outcomes above are unchanged.
 
 ## 9. Final Status
 

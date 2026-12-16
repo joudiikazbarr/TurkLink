@@ -21,7 +21,7 @@ staticfiles/
 # IDE
 .vscode/
 .idea/
-.vs/
+
 # Operating System
 .DS_Store
 Thumbs.db

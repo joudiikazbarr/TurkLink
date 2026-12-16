@@ -1,4 +1,3 @@
-```dbml
 Project TurkLink {
   database_type: 'PostgreSQL'
   Note: 'TurkLink B2B Marketplace Database'
@@ -178,4 +177,3 @@ Ref: messages.conversation_id > conversations.id [delete: cascade]
 Ref: messages.sender_company_id > companies.id
 
 Ref: message_attachments.message_id > messages.id [delete: cascade]
-```

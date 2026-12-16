@@ -100,7 +100,7 @@ Resetting after refresh is allowed by the confirmed team requirement and is not 
 | ID | Test | Expected Result | Observed Result | Status |
 |---|---|---|---|---|
 | AR-01 | Open Products as Importer | Importer should access product discovery and its search/filter controls. | Importer opened the Products page and the product search/filter controls were visible. | Passed — UI access observed |
-| AR-02 | Open the product area as Exporter | Exporter should use the role-specific product catalog. | Exporter opened “My Products,” which displayed three company product cards and catalog actions (Edit/Delete). | Passed — role-specific UI observed |
+| AR-02 | Open the product area as Exporter | Exporter should use the role-specific product catalog. | Exporter opened “My Products,” which displayed three product cards and catalog actions (Edit/Delete). At the time of testing, these three products were built-in demo/sample data, not real products loaded from the database, so this observation does not show that the Exporter saw only their own database products. | Passed — role-specific UI observed |
 | AR-03 | Verify Importer-only search/filter restrictions for Exporter | Exporter should not receive Importer-only product-discovery functionality. | The Exporter interface showed “My Products” and catalog controls rather than the Importer product-discovery layout. | Partially verified — UI difference observed; direct denial of Importer-only functions not tested |
 | AR-04 | Verify backend/data authorization | Results and API responses must not expose products outside the current user's permissions. | Backend permission code and API response evidence were not available during this manual UI test. | Not verified |
 

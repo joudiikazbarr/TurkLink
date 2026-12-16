@@ -7,13 +7,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Product, ProductImage, RFQ
+from .models import Product, ProductImage, RFQ, Conversation
 from .serializers import (
     ProductCreateSerializer,
     ProductUpdateSerializer,
     ProductListSerializer,
     ProductDetailSerializer,
-    RFQCreateSerializer
+    RFQCreateSerializer,
+    ConversationCreateSerializer,
+    ConversationSerializer
 )
 from .storage import upload_product_image, delete_product_image
 
@@ -436,4 +438,73 @@ class RFQCreateView(APIView):
         return Response(
             serializer.data,
             status=status.HTTP_200_OK
+        )
+
+
+class ConversationCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+
+        if request.user.role != "importer":
+            return Response(
+                {"detail": "Only importers can start conversations."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        serializer = ConversationCreateSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            importer_company = request.user.profile.company
+        except ObjectDoesNotExist:
+            return Response(
+                {"detail": "Importer company was not found."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        data = serializer.validated_data
+        product = data.get("product_id")
+
+        if product:
+            exporter_user = product.exporter
+        else:
+            exporter_user = data["exporter_id"]
+
+        try:
+            exporter_company = exporter_user.profile.company
+        except ObjectDoesNotExist:
+            return Response(
+                {"detail": "Exporter company was not found."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        with transaction.atomic():
+
+            conversation = Conversation.objects.filter(
+                importer_company=importer_company,
+                exporter_company=exporter_company
+            ).order_by("id").first()
+
+            if conversation:
+                return Response(
+                    ConversationSerializer(conversation).data,
+                    status=status.HTTP_200_OK
+                )
+
+            conversation = Conversation.objects.create(
+                importer_company=importer_company,
+                exporter_company=exporter_company,
+                product=product,
+                rfq=None
+            )
+
+        return Response(
+            ConversationSerializer(conversation).data,
+            status=status.HTTP_201_CREATED
         )

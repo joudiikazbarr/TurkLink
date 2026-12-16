@@ -2,9 +2,13 @@ from rest_framework import serializers
 from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
+from django.contrib.auth import get_user_model
 from supabase import create_client
 
-from .models import Category, Product, RFQ
+from .models import Category, Product, RFQ, Conversation
+
+
+User = get_user_model()
 
 
 class ProductCreateSerializer(serializers.Serializer):
@@ -199,3 +203,44 @@ class RFQCreateSerializer(serializers.ModelSerializer):
             'target_price',
             'message',
         )
+
+
+class ConversationCreateSerializer(serializers.Serializer):
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(),
+        required=False
+    )
+
+    exporter_id = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(role='exporter'),
+        required=False
+    )
+
+    def validate(self, attrs):
+        product = attrs.get('product_id')
+        exporter = attrs.get('exporter_id')
+
+        if bool(product) == bool(exporter):
+            raise serializers.ValidationError(
+                "Provide either product_id or exporter_id, not both."
+            )
+
+        return attrs
+
+
+class ConversationSerializer(serializers.ModelSerializer):
+    importer_company_id = serializers.IntegerField(read_only=True)
+    exporter_company_id = serializers.IntegerField(read_only=True)
+    product_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Conversation
+        fields = [
+            'id',
+            'importer_company_id',
+            'exporter_company_id',
+            'product_id',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = fields

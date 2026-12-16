@@ -13,25 +13,10 @@ class Profile(models.Model):
         db_column='user_id'
     )
 
-    full_name = models.CharField(
-        max_length=100,
-        blank=True,
-        null=True
-    )
-
+    full_name = models.CharField(max_length=100, blank=True, null=True)
     role = models.CharField(max_length=20)
-
-    phone_number = models.CharField(
-        max_length=30,
-        blank=True,
-        null=True
-    )
-
-    preferred_language = models.CharField(
-        max_length=10,
-        blank=True,
-        null=True
-    )
+    phone_number = models.CharField(max_length=30, blank=True, null=True)
+    preferred_language = models.CharField(max_length=10, blank=True, null=True)
 
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
@@ -51,13 +36,7 @@ class Company(models.Model):
     )
 
     company_name = models.CharField(max_length=150)
-
-    country = models.CharField(
-        max_length=100,
-        blank=True,
-        null=True
-    )
-
+    country = models.CharField(max_length=100, blank=True, null=True)
     address = models.TextField(blank=True, null=True)
     verification_status = models.CharField(max_length=20, blank=True, null=True)
     logo_path = models.TextField(blank=True, null=True)
@@ -161,13 +140,8 @@ class RFQ(models.Model):
         db_column='product_id'
     )
 
-    description = models.TextField(
-        blank=True,
-        null=True
-    )
-
+    description = models.TextField(blank=True, null=True)
     status = models.CharField(max_length=20)
-
     quantity = models.IntegerField()
 
     target_price = models.DecimalField(
@@ -183,3 +157,44 @@ class RFQ(models.Model):
     class Meta:
         managed = False
         db_table = 'rfqs'
+
+
+class Conversation(models.Model):
+    id = models.BigAutoField(primary_key=True)
+
+    importer_company = models.ForeignKey(
+        Company,
+        on_delete=models.DO_NOTHING,
+        db_column='importer_company_id',
+        related_name='importer_conversations'
+    )
+
+    exporter_company = models.ForeignKey(
+        Company,
+        on_delete=models.DO_NOTHING,
+        db_column='exporter_company_id',
+        related_name='exporter_conversations'
+    )
+
+    rfq = models.ForeignKey(
+        RFQ,
+        on_delete=models.DO_NOTHING,
+        db_column='rfq_id',
+        blank=True,
+        null=True
+    )
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.DO_NOTHING,
+        db_column='product_id',
+        blank=True,
+        null=True
+    )
+
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'conversations'

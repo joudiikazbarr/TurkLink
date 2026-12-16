@@ -1,6 +1,6 @@
 import logging
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 
 from rest_framework import status

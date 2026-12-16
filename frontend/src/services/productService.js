@@ -98,6 +98,98 @@ export async function createProduct(productData) {
   return responseBody
 }
 
+export function getMyProducts() {
+  return productRequest('/my/')
+}
+
+// Sends a PATCH or DELETE for one of the signed-in exporter's products.
+// Returns the parsed response body; throws ProductApiError on failure.
+async function changeProductRequest(method, productId, body, action) {
+  const csrfToken = getCsrfToken()
+  const headers = { Accept: 'application/json' }
+
+  if (csrfToken) {
+    headers['X-CSRFToken'] = csrfToken
+  }
+
+  let response
+
+  try {
+    response = await fetch(`${API_BASE_URL}/${encodeURIComponent(productId)}/`, {
+      method,
+      credentials: 'include',
+      headers,
+      body,
+    })
+  } catch {
+    throw new ProductApiError(
+      `The product could not be ${action} because the server is unavailable.`,
+      0,
+    )
+  }
+
+  const responseBody = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    throw new ProductApiError(
+      getChangeErrorMessage(response.status, responseBody, action),
+      response.status,
+    )
+  }
+
+  return responseBody
+}
+
+export function updateProduct(productId, productData) {
+  const formData = new FormData()
+
+  formData.append('name', productData.name)
+  formData.append('description', productData.description)
+  formData.append('category_id', String(productData.categoryId))
+  formData.append('price', String(productData.price))
+  formData.append('currency', 'USD')
+  formData.append('available_quantity', String(productData.availableQuantity))
+  formData.append('measurement_unit', productData.measurementUnit)
+  formData.append('availability', productData.availability)
+
+  // The image is optional when editing: send it only when a new one was chosen.
+  if (productData.image) {
+    formData.append('image', productData.image)
+  }
+
+  return changeProductRequest('PATCH', productId, formData, 'updated')
+}
+
+export function deleteProduct(productId) {
+  return changeProductRequest('DELETE', productId, undefined, 'deleted')
+}
+
+function getChangeErrorMessage(status, responseBody, action) {
+  if (typeof responseBody?.detail === 'string' && responseBody.detail.trim()) {
+    return responseBody.detail
+  }
+
+  if (status === 400 && responseBody && typeof responseBody === 'object') {
+    const firstMessage = Object.values(responseBody)
+      .flat()
+      .find((value) => typeof value === 'string')
+
+    if (firstMessage) return firstMessage
+
+    return 'Please check the product information and try again.'
+  }
+
+  if (status === 401) {
+    return 'Your session has expired. Please sign in again.'
+  }
+
+  if (status === 403) {
+    return 'You do not have permission to change this product.'
+  }
+
+  return `The product could not be ${action} because of a server error. Please try again.`
+}
+
 function getErrorMessage(status, responseBody) {
   if (typeof responseBody?.detail === 'string' && responseBody.detail.trim()) {
     return responseBody.detail

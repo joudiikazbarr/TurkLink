@@ -1,4 +1,5 @@
 from django.db import transaction, connection
+from django.core.exceptions import ObjectDoesNotExist
 
 from rest_framework import status
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -6,12 +7,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Product, ProductImage
+from .models import Product, ProductImage, RFQ
 from .serializers import (
     ProductCreateSerializer,
     ProductUpdateSerializer,
     ProductListSerializer,
-    ProductDetailSerializer
+    ProductDetailSerializer,
+    RFQCreateSerializer
 )
 from .storage import upload_product_image, delete_product_image
 
@@ -372,3 +374,66 @@ class ProductDetailView(APIView):
                 {"detail": "Product deletion failed. Please try again."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
+
+
+class RFQCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+
+        if request.user.role != "importer":
+            return Response(
+                {"detail": "Only importers can submit price requests."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        try:
+            buyer_company = request.user.profile.company
+        except ObjectDoesNotExist:
+            return Response(
+                {"detail": "Importer company was not found."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        serializer = RFQCreateSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        rfq = serializer.save(
+            buyer_company=buyer_company,
+            status="pending"
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+
+    def get(self, request):
+
+        if request.user.role != "exporter":
+            return Response(
+                {"detail": "Only exporters can view received price requests."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        rfqs = RFQ.objects.filter(
+            product__exporter=request.user
+        ).select_related(
+            "product",
+            "buyer_company"
+        ).order_by("-created_at")
+
+        serializer = RFQCreateSerializer(
+            rfqs,
+            many=True
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )

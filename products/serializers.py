@@ -4,7 +4,7 @@ from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from supabase import create_client
 
-from .models import Category, Product
+from .models import Category, Product, RFQ
 
 
 class ProductCreateSerializer(serializers.Serializer):
@@ -168,3 +168,34 @@ class ProductDetailSerializer(ProductListSerializer):
 
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + ["description"]
+
+
+class RFQCreateSerializer(serializers.ModelSerializer):
+    product_id = serializers.PrimaryKeyRelatedField(
+        source='product',
+        queryset=Product.objects.filter(is_available=True)
+    )
+
+    message = serializers.CharField(
+        source='description',
+        required=False,
+        allow_blank=True
+    )
+
+    target_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True
+    )
+
+    quantity = serializers.IntegerField(min_value=1)
+
+    class Meta:
+        model = RFQ
+        fields = (
+            'product_id',
+            'quantity',
+            'target_price',
+            'message',
+        )

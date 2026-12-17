@@ -1,0 +1,326 @@
+"""Tests for who can see and submit price requests (RFQs).
+
+GET  /api/v1/products/rfqs/  Exporter: requests received for their own products
+POST /api/v1/products/rfqs/  Importer: submit a price request for a product
+"""
+import datetime
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test import TestCase
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from .models import RFQ, Category, Company, Product, Profile
+
+User = get_user_model()
+
+# These models are managed=False (the tables live in Supabase), so Django
+# does not create them in the test database. Create them for the tests.
+UNMANAGED_MODELS = [Profile, Company, Category, Product, RFQ]
+
+# The checks on the rfqs table in database/erd/turklink_erd.dbml.
+RFQ_TABLE_CHECKS = [
+    "ALTER TABLE rfqs ADD CONSTRAINT rfqs_quantity_check CHECK (quantity > 0)",
+    "ALTER TABLE rfqs ADD CONSTRAINT rfqs_status_check CHECK (status IN "
+    "('pending', 'offers_received', 'pending_review', 'accepted', 'closed'))",
+]
+
+RFQS_URL = reverse('rfq-list-create')
+
+
+def create_unmanaged_tables():
+    existing = set(connection.introspection.table_names())
+
+    with connection.schema_editor() as editor:
+        for model in UNMANAGED_MODELS:
+            if model._meta.db_table not in existing:
+                editor.create_model(model)
+                if model is RFQ:
+                    for check in RFQ_TABLE_CHECKS:
+                        editor.execute(check)
+
+
+def make_user(email, role):
+    return User.objects.create_user(
+        username=email,
+        email=email,
+        password='unused-in-these-tests',
+        role=role,
+    )
+
+
+def make_importer(email, company_name):
+    user = make_user(email, 'importer')
+    profile = Profile.objects.create(user=user, role='importer')
+    company = Company.objects.create(profile=profile, company_name=company_name)
+    return user, company
+
+
+def make_product(exporter, category, name, is_available=True):
+    return Product.objects.create(
+        exporter=exporter,
+        category=category,
+        name=name,
+        description=f'{name} for testing.',
+        price=Decimal('10.00'),
+        currency='USD',
+        available_quantity=Decimal('1000'),
+        measurement_unit='pieces',
+        is_available=is_available,
+    )
+
+
+def make_request(buyer_company, product, quantity, created_at=None):
+    rfq = RFQ.objects.create(
+        buyer_company=buyer_company,
+        product=product,
+        quantity=quantity,
+        status='pending',
+    )
+    if created_at is not None:
+        RFQ.objects.filter(pk=rfq.pk).update(created_at=created_at)
+    return rfq
+
+
+class PriceRequestTestCase(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        create_unmanaged_tables()
+        super().setUpClass()
+
+    @classmethod
+    def setUpTestData(cls):
+        category = Category.objects.create(name='Textiles & Fabrics')
+
+        cls.exporter_a = make_user('exporter-a@example.com', 'exporter')
+        cls.exporter_b = make_user('exporter-b@example.com', 'exporter')
+        cls.exporter_without_products = make_user(
+            'exporter-c@example.com', 'exporter'
+        )
+
+        cls.importer_1, cls.company_1 = make_importer(
+            'importer-1@example.com', 'Marmara Home Imports'
+        )
+        cls.importer_2, cls.company_2 = make_importer(
+            'importer-2@example.com', 'Northstar Trading'
+        )
+
+        cls.cotton = make_product(cls.exporter_a, category, 'Cotton Fabric')
+        cls.linen = make_product(cls.exporter_a, category, 'Linen Fabric')
+        cls.denim = make_product(cls.exporter_b, category, 'Denim Fabric')
+        cls.old_silk = make_product(
+            cls.exporter_b, category, 'Old Silk', is_available=False
+        )
+
+        start = datetime.datetime(2026, 12, 10, 9, 0, tzinfo=datetime.timezone.utc)
+        cls.cotton_from_1 = make_request(cls.company_1, cls.cotton, 100, start)
+        cls.cotton_from_2 = make_request(
+            cls.company_2, cls.cotton, 200, start + datetime.timedelta(days=2)
+        )
+        cls.linen_from_2 = make_request(
+            cls.company_2, cls.linen, 300, start + datetime.timedelta(days=1)
+        )
+        cls.denim_from_1 = make_request(
+            cls.company_1, cls.denim, 400, start + datetime.timedelta(days=3)
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def sign_in(self, user):
+        self.client.force_login(user)
+
+    def received(self, user):
+        self.sign_in(user)
+        response = self.client.get(RFQS_URL)
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def submit(self, user, payload):
+        self.sign_in(user)
+        return self.client.post(RFQS_URL, payload, format='json')
+
+
+class ReceivedPriceRequestVisibilityTests(PriceRequestTestCase):
+    def test_exporter_sees_requests_for_all_their_own_products(self):
+        requests = self.received(self.exporter_a)
+
+        self.assertEqual(
+            sorted((r['product_id'], r['quantity']) for r in requests),
+            sorted([
+                (self.cotton.id, 100),
+                (self.cotton.id, 200),
+                (self.linen.id, 300),
+            ]),
+        )
+
+    def test_exporter_does_not_see_requests_for_other_exporters_products(self):
+        exporter_a_requests = self.received(self.exporter_a)
+        exporter_b_requests = self.received(self.exporter_b)
+
+        self.assertNotIn(
+            self.denim.id, [r['product_id'] for r in exporter_a_requests]
+        )
+        self.assertEqual(
+            [(r['product_id'], r['quantity']) for r in exporter_b_requests],
+            [(self.denim.id, 400)],
+        )
+
+    def test_exporter_sees_requests_from_every_importer(self):
+        requests = self.received(self.exporter_a)
+
+        cotton_quantities = sorted(
+            r['quantity'] for r in requests if r['product_id'] == self.cotton.id
+        )
+        # One request from each of the two importers.
+        self.assertEqual(cotton_quantities, [100, 200])
+
+    def test_exporter_without_products_receives_no_requests(self):
+        self.assertEqual(self.received(self.exporter_without_products), [])
+
+    def test_newest_requests_are_listed_first(self):
+        requests = self.received(self.exporter_a)
+
+        self.assertEqual([r['quantity'] for r in requests], [200, 300, 100])
+
+    def test_submitted_request_is_visible_only_to_the_product_owner(self):
+        response = self.submit(
+            self.importer_2,
+            {'product_id': self.denim.id, 'quantity': 750},
+        )
+        self.assertEqual(response.status_code, 201)
+
+        self.assertIn(
+            (self.denim.id, 750),
+            [(r['product_id'], r['quantity']) for r in self.received(self.exporter_b)],
+        )
+        self.assertNotIn(
+            750, [r['quantity'] for r in self.received(self.exporter_a)]
+        )
+
+
+class PriceRequestAccessRestrictionTests(PriceRequestTestCase):
+    def assertNoRequestCreated(self):
+        self.assertEqual(RFQ.objects.count(), 4)
+
+    def test_importer_cannot_view_received_requests(self):
+        self.sign_in(self.importer_1)
+
+        response = self.client.get(RFQS_URL)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'Only exporters can view received price requests.'},
+        )
+
+    def test_signed_out_user_cannot_view_requests(self):
+        response = self.client.get(RFQS_URL)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_signed_out_user_cannot_submit_a_request(self):
+        response = self.client.post(
+            RFQS_URL,
+            {'product_id': self.cotton.id, 'quantity': 10},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertNoRequestCreated()
+
+    def test_exporter_cannot_submit_a_request(self):
+        response = self.submit(
+            self.exporter_b,
+            {'product_id': self.cotton.id, 'quantity': 10},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'Only importers can submit price requests.'},
+        )
+        self.assertNoRequestCreated()
+
+    def test_request_is_saved_for_the_importers_own_company(self):
+        response = self.submit(
+            self.importer_1,
+            {'product_id': self.linen.id, 'quantity': 50},
+        )
+
+        self.assertEqual(response.status_code, 201)
+        rfq = RFQ.objects.get(product=self.linen, quantity=50)
+        self.assertEqual(rfq.buyer_company_id, self.company_1.id)
+        self.assertEqual(rfq.status, 'pending')
+
+    def test_importer_cannot_submit_for_another_company_or_set_status(self):
+        response = self.submit(
+            self.importer_1,
+            {
+                'product_id': self.linen.id,
+                'quantity': 60,
+                'buyer_company': self.company_2.id,
+                'buyer_company_id': self.company_2.id,
+                'status': 'accepted',
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        rfq = RFQ.objects.get(product=self.linen, quantity=60)
+        self.assertEqual(rfq.buyer_company_id, self.company_1.id)
+        self.assertEqual(rfq.status, 'pending')
+
+    def test_importer_without_company_cannot_submit(self):
+        user = make_user('no-company@example.com', 'importer')
+        Profile.objects.create(user=user, role='importer')
+
+        response = self.submit(user, {'product_id': self.cotton.id, 'quantity': 10})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(), {'detail': 'Importer company was not found.'}
+        )
+        self.assertNoRequestCreated()
+
+    def test_importer_without_profile_cannot_submit(self):
+        user = make_user('no-profile@example.com', 'importer')
+
+        response = self.submit(user, {'product_id': self.cotton.id, 'quantity': 10})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertNoRequestCreated()
+
+    def test_importer_cannot_request_an_unavailable_product(self):
+        response = self.submit(
+            self.importer_1,
+            {'product_id': self.old_silk.id, 'quantity': 10},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('product_id', response.json())
+        self.assertNoRequestCreated()
+
+    def test_importer_cannot_request_a_product_that_does_not_exist(self):
+        response = self.submit(
+            self.importer_1,
+            {'product_id': 999999, 'quantity': 10},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('product_id', response.json())
+        self.assertNoRequestCreated()
+
+    def test_submitting_without_csrf_token_is_rejected(self):
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(self.importer_1)
+
+        response = client.post(
+            RFQS_URL,
+            {'product_id': self.cotton.id, 'quantity': 10},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertNoRequestCreated()

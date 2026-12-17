@@ -13,7 +13,8 @@ from .serializers import (
     ProductUpdateSerializer,
     ProductListSerializer,
     ProductDetailSerializer,
-    RFQCreateSerializer
+    RFQCreateSerializer,
+    ReceivedPriceRequestSerializer
 )
 from .storage import upload_product_image, delete_product_image
 
@@ -437,3 +438,29 @@ class RFQCreateView(APIView):
             serializer.data,
             status=status.HTTP_200_OK
         )
+
+
+class ReceivedPriceRequestsView(APIView):
+    """GET /api/v1/price-requests/received/ (API_CONTRACTS.md 7.3):
+    the price requests sent for the signed-in Exporter's own products,
+    newest first.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.role != "exporter":
+            return Response(
+                {"detail": "Only exporters can view received price requests."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        received_requests = RFQ.objects.filter(
+            product__exporter=request.user
+        ).select_related(
+            "product__category"
+        ).order_by("-created_at", "-id")
+
+        serializer = ReceivedPriceRequestSerializer(received_requests, many=True)
+
+        return Response(serializer.data, status=status.HTTP_200_OK)

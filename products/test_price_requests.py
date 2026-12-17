@@ -1,13 +1,17 @@
 """Tests for who can see and submit price requests (RFQs).
 
-GET  /api/v1/products/rfqs/  Exporter: requests received for their own products
-POST /api/v1/products/rfqs/  Importer: submit a price request for a product
+GET  /api/v1/products/rfqs/            Exporter: requests received for their own products
+POST /api/v1/products/rfqs/            Importer: submit a price request for a product
+GET  /api/v1/price-requests/received/  Exporter: received requests with the
+                                       fields agreed in JN-53 (API_CONTRACTS.md 7.3)
 """
 import datetime
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils.dateparse import parse_datetime
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -28,6 +32,7 @@ RFQ_TABLE_CHECKS = [
 ]
 
 RFQS_URL = reverse('rfq-list-create')
+RECEIVED_URL = reverse('received-price-requests')
 
 
 def create_unmanaged_tables():
@@ -51,9 +56,11 @@ def make_user(email, role):
     )
 
 
-def make_importer(email, company_name):
+def make_importer(email, company_name, full_name=None):
     user = make_user(email, 'importer')
-    profile = Profile.objects.create(user=user, role='importer')
+    profile = Profile.objects.create(
+        user=user, role='importer', full_name=full_name
+    )
     company = Company.objects.create(profile=profile, company_name=company_name)
     return user, company
 
@@ -72,12 +79,13 @@ def make_product(exporter, category, name, is_available=True):
     )
 
 
-def make_request(buyer_company, product, quantity, created_at=None):
+def make_request(buyer_company, product, quantity, created_at=None, **fields):
     rfq = RFQ.objects.create(
         buyer_company=buyer_company,
         product=product,
         quantity=quantity,
         status='pending',
+        **fields,
     )
     if created_at is not None:
         RFQ.objects.filter(pk=rfq.pk).update(created_at=created_at)
@@ -101,7 +109,7 @@ class PriceRequestTestCase(TestCase):
         )
 
         cls.importer_1, cls.company_1 = make_importer(
-            'importer-1@example.com', 'Marmara Home Imports'
+            'importer-1@example.com', 'Marmara Home Imports', 'Aylin Demir'
         )
         cls.importer_2, cls.company_2 = make_importer(
             'importer-2@example.com', 'Northstar Trading'
@@ -114,13 +122,22 @@ class PriceRequestTestCase(TestCase):
             cls.exporter_b, category, 'Old Silk', is_available=False
         )
 
-        start = datetime.datetime(2026, 12, 10, 9, 0, tzinfo=datetime.timezone.utc)
-        cls.cotton_from_1 = make_request(cls.company_1, cls.cotton, 100, start)
+        cls.start = start = datetime.datetime(
+            2026, 12, 10, 9, 0, tzinfo=datetime.timezone.utc
+        )
+        cls.cotton_from_1 = make_request(
+            cls.company_1, cls.cotton, 100, start,
+            target_price=Decimal('4.20'),
+            description='Please share your best price.',
+        )
+        # Importer 2 has no full name; these requests have no target price
+        # and no message (Linen's message is blank).
         cls.cotton_from_2 = make_request(
             cls.company_2, cls.cotton, 200, start + datetime.timedelta(days=2)
         )
         cls.linen_from_2 = make_request(
-            cls.company_2, cls.linen, 300, start + datetime.timedelta(days=1)
+            cls.company_2, cls.linen, 300, start + datetime.timedelta(days=1),
+            description='',
         )
         cls.denim_from_1 = make_request(
             cls.company_1, cls.denim, 400, start + datetime.timedelta(days=3)
@@ -324,3 +341,126 @@ class PriceRequestAccessRestrictionTests(PriceRequestTestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertNoRequestCreated()
+
+
+class ReceivedPriceRequestsApiTests(PriceRequestTestCase):
+    def received_list(self, user):
+        self.sign_in(user)
+        response = self.client.get(RECEIVED_URL)
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def by_id(self, requests):
+        return {r['id']: r for r in requests}
+
+    def test_request_has_the_jn53_fields(self):
+        request = self.by_id(self.received_list(self.exporter_a))[
+            self.cotton_from_1.id
+        ]
+
+        requested_at = request.pop('requested_at')
+        self.assertEqual(parse_datetime(requested_at), self.start)
+        self.assertEqual(request, {
+            'id': self.cotton_from_1.id,
+            'product_name': 'Cotton Fabric',
+            'product_category': 'Textiles & Fabrics',
+            'quantity': 100,
+            'status': 'pending',
+        })
+
+    def test_fields_excluded_by_jn53_are_not_returned(self):
+        # JN-53 (3.2): no Importer name or company, no message and no
+        # additional details such as the target price.
+        for request in self.received_list(self.exporter_a):
+            for field in (
+                'importer_name', 'importer_company', 'buyer_company',
+                'message', 'description', 'target_price',
+            ):
+                self.assertNotIn(field, request)
+            for value in (
+                'Aylin Demir', 'Marmara Home Imports', 'Northstar Trading',
+                'Please share your best price.', '4.20',
+            ):
+                self.assertNotIn(value, request.values())
+
+    def test_exporter_receives_only_requests_for_own_products(self):
+        self.assertEqual(
+            set(self.by_id(self.received_list(self.exporter_a))),
+            {self.cotton_from_1.id, self.cotton_from_2.id, self.linen_from_2.id},
+        )
+        self.assertEqual(
+            [r['id'] for r in self.received_list(self.exporter_b)],
+            [self.denim_from_1.id],
+        )
+
+    def test_exporter_without_products_receives_an_empty_list(self):
+        self.assertEqual(self.received_list(self.exporter_without_products), [])
+
+    def test_newest_requests_are_listed_first(self):
+        self.assertEqual(
+            [r['id'] for r in self.received_list(self.exporter_a)],
+            [self.cotton_from_2.id, self.linen_from_2.id, self.cotton_from_1.id],
+        )
+
+    def test_submitted_request_appears_for_the_product_owner(self):
+        response = self.submit(
+            self.importer_1,
+            {
+                'product_id': self.denim.id,
+                'quantity': 750,
+                'target_price': '9.50',
+                'message': 'Delivery in two batches?',
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+
+        newest = self.received_list(self.exporter_b)[0]
+        self.assertEqual(newest['product_name'], 'Denim Fabric')
+        self.assertEqual(newest['product_category'], 'Textiles & Fabrics')
+        self.assertEqual(newest['quantity'], 750)
+        self.assertEqual(newest['status'], 'pending')
+        self.assertNotIn('message', newest)
+        self.assertNotIn('target_price', newest)
+        self.assertNotIn(
+            'Denim Fabric',
+            [r['product_name'] for r in self.received_list(self.exporter_a)],
+        )
+
+    def test_importer_cannot_view_received_requests(self):
+        self.sign_in(self.importer_1)
+
+        response = self.client.get(RECEIVED_URL)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'Only exporters can view received price requests.'},
+        )
+
+    def test_signed_out_user_cannot_view_received_requests(self):
+        response = self.client.get(RECEIVED_URL)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_received_requests_are_read_only(self):
+        self.sign_in(self.exporter_a)
+
+        response = self.client.post(
+            RECEIVED_URL,
+            {'product_id': self.cotton.id, 'quantity': 10},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(RFQ.objects.count(), 4)
+
+    def test_query_count_does_not_grow_with_the_number_of_requests(self):
+        self.sign_in(self.exporter_a)
+        with CaptureQueriesContext(connection) as three_requests:
+            self.client.get(RECEIVED_URL)
+
+        self.sign_in(self.exporter_b)
+        with CaptureQueriesContext(connection) as one_request:
+            self.client.get(RECEIVED_URL)
+
+        self.assertEqual(len(three_requests), len(one_request))

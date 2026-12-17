@@ -199,3 +199,35 @@ class RFQCreateSerializer(serializers.ModelSerializer):
             'target_price',
             'message',
         )
+
+
+class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
+    """A price request received by an Exporter
+    (GET /api/v1/price-requests/received/, API_CONTRACTS.md 7.3).
+
+    The fields follow JN-53 (Price Requests Data Requirements): the
+    request ID, creation date, status and quantity, and the product the
+    request is for. As agreed in JN-53 (3.2), the Importer's name and
+    company, the message and other additional details are not returned.
+    The names are the ones the frontend's mapPriceRequest
+    (frontend/src/services/priceRequestService.js) reads.
+    """
+
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    product_category = serializers.CharField(
+        source="product.category.name",
+        read_only=True
+    )
+    requested_at = serializers.DateTimeField(source="created_at", read_only=True)
+
+    class Meta:
+        model = RFQ
+        fields = (
+            "id",
+            "product_name",
+            "product_category",
+            "quantity",
+            "requested_at",
+            "status",
+        )
+        read_only_fields = fields

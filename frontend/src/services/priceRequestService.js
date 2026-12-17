@@ -9,6 +9,8 @@ export class PriceRequestApiError extends Error {
   }
 }
 
+const SUBMIT_TIMEOUT_MS = 15000
+
 export async function submitPriceRequest({ product_id, quantity, target_price, message }) {
   const csrfToken = getCsrfToken()
   const headers = {
@@ -22,31 +24,43 @@ export async function submitPriceRequest({ product_id, quantity, target_price, m
   if (target_price !== undefined) body.target_price = target_price
   if (message !== undefined) body.message = message
 
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), SUBMIT_TIMEOUT_MS)
   let response
+  let data
   try {
     response = await fetch('/api/v1/products/rfqs/', {
       method: 'POST',
       credentials: 'include',
       headers,
       body: JSON.stringify(body),
+      signal: controller.signal,
     })
+    data = await response.json().catch(() => null)
   } catch {
     throw new PriceRequestApiError(
-      'Could not reach the server. Check your connection and try again.',
+      controller.signal.aborted
+        ? 'The request timed out. It may already have reached the server, so check before submitting again.'
+        : 'Could not reach the server. Check your connection and try again.',
       0,
     )
+  } finally {
+    window.clearTimeout(timeoutId)
   }
-
-  const data = await response.json().catch(() => null)
 
   if (response.status !== 201) {
     let message = 'The price request could not be submitted. Please try again.'
     if (typeof data?.detail === 'string' && data.detail.trim()) {
-      const isAuthenticationError = response.status === 401
-        || (response.status === 403 && data.detail === 'Authentication credentials were not provided.')
-      message = isAuthenticationError
-        ? 'Your session has expired. Please sign in again.'
-        : data.detail
+      const isAuthenticationError = response.status === 401
+
+        || (response.status === 403 && data.detail === 'Authentication credentials were not provided.')
+
+      message = isAuthenticationError
+
+        ? 'Your session has expired. Please sign in again.'
+
+        : data.detail
+
     } else if (response.status === 400) {
       const fieldErrors = data && typeof data === 'object'
         ? Object.entries(data).flatMap(([field, value]) => {

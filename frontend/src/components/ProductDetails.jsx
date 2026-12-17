@@ -116,6 +116,7 @@ function ProductDetails({ product, userName, onBack }) {
   }
 
   function openPriceRequestForm() {
+    if (submittingPriceRequest.current) return
     setPriceRequestSubmitted(false)
     setPriceRequestValues({ quantity: '', targetPrice: '', message: '' })
     setPriceRequestErrors({})

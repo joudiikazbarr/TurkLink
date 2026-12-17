@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Conversation from './Conversation.jsx'
 import ExporterProfile from './ExporterProfile.jsx'
 import Input from './ui/Input.jsx'
 import ProductImage from './ProductImage.jsx'
+import { submitPriceRequest } from '../services/priceRequestService.js'
 
 const PRICE_REQUEST_MESSAGE_MAX_LENGTH = 500
 
@@ -20,14 +21,18 @@ function ProductDetails({ product, userName, onBack }) {
   })
   const [priceRequestErrors, setPriceRequestErrors] = useState({})
   const [submittedPriceRequest, setSubmittedPriceRequest] = useState(null)
+  const [isSubmittingPriceRequest, setIsSubmittingPriceRequest] = useState(false)
+  const [priceRequestSubmissionError, setPriceRequestSubmissionError] = useState('')
+  const submittingPriceRequest = useRef(false)
   const formattedPrice = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: product.currency,
   }).format(product.price)
   const exporterName = product.exporterName || product.exporter?.companyName || 'Exporter'
 
-  function handlePriceRequestSubmit(event) {
+  async function handlePriceRequestSubmit(event) {
     event.preventDefault()
+    if (submittingPriceRequest.current) return
 
     const errors = {}
     const quantity = Number(priceRequestValues.quantity)
@@ -36,8 +41,8 @@ function ProductDetails({ product, userName, onBack }) {
 
     if (!priceRequestValues.quantity.trim()) {
       errors.quantity = 'Enter a quantity greater than zero.'
-    } else if (!Number.isFinite(quantity) || quantity <= 0) {
-      errors.quantity = 'Enter a valid quantity greater than zero.'
+    } else if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      errors.quantity = 'Enter a whole number of at least 1.'
     }
 
     if (
@@ -54,14 +59,37 @@ function ProductDetails({ product, userName, onBack }) {
     setPriceRequestErrors(errors)
     if (Object.keys(errors).length > 0) return
 
-    setSubmittedPriceRequest({
-      productName: product.name,
-      exporterName,
-      quantity: priceRequestValues.quantity.trim(),
-      targetPrice,
-      message,
-    })
-    setPriceRequestSubmitted(true)
+    if (!Number.isSafeInteger(product.id) || product.id < 1) {
+      setPriceRequestSubmissionError('This product does not have a valid product ID. Please select an available product.')
+      return
+    }
+
+    submittingPriceRequest.current = true
+    setIsSubmittingPriceRequest(true)
+    setPriceRequestSubmissionError('')
+
+    const request = { product_id: product.id, quantity }
+    if (targetPrice !== '') request.target_price = targetPrice
+    if (message !== '') request.message = message
+
+    try {
+      await submitPriceRequest(request)
+      setSubmittedPriceRequest({
+        productName: product.name,
+        exporterName,
+        quantity: priceRequestValues.quantity.trim(),
+        targetPrice,
+        message,
+      })
+      setPriceRequestSubmitted(true)
+    } catch (error) {
+      setPriceRequestSubmissionError(
+        error instanceof Error ? error.message : 'The price request could not be submitted. Please try again.',
+      )
+    } finally {
+      submittingPriceRequest.current = false
+      setIsSubmittingPriceRequest(false)
+    }
   }
 
   function handlePriceRequestChange(event) {
@@ -77,11 +105,13 @@ function ProductDetails({ product, userName, onBack }) {
   }
 
   function closePriceRequestForm() {
+    if (submittingPriceRequest.current) return
     setShowPriceRequestForm(false)
     setPriceRequestSubmitted(false)
     setPriceRequestValues({ quantity: '', targetPrice: '', message: '' })
     setPriceRequestErrors({})
     setSubmittedPriceRequest(null)
+    setPriceRequestSubmissionError('')
   }
 
   function openPriceRequestForm() {
@@ -89,6 +119,7 @@ function ProductDetails({ product, userName, onBack }) {
     setPriceRequestValues({ quantity: '', targetPrice: '', message: '' })
     setPriceRequestErrors({})
     setSubmittedPriceRequest(null)
+    setPriceRequestSubmissionError('')
     setShowPriceRequestForm(true)
   }
 
@@ -478,12 +509,12 @@ function ProductDetails({ product, userName, onBack }) {
           >
             <div className="product-details-page__notice-content">
               <h2 id="price-request-title">
-                {priceRequestSubmitted ? 'Demo Request Prepared' : 'Request a Price'}
+                {priceRequestSubmitted ? 'Price Request Submitted' : 'Request a Price'}
               </h2>
               {priceRequestSubmitted ? (
                 <>
                   <p className="product-details-page__notice-success" role="status">
-                    Demo request prepared successfully. No backend request was made.
+                    Your price request has been submitted successfully.
                   </p>
                   <dl className="product-details-page__notice-summary">
                     <div>
@@ -523,6 +554,11 @@ function ProductDetails({ product, userName, onBack }) {
                 </>
               ) : (
                 <>
+                  {priceRequestSubmissionError && (
+                    <p className="product-details-page__notice-field-error" role="alert">
+                      {priceRequestSubmissionError}
+                    </p>
+                  )}
                   <div className="product-details-page__notice-context">
                     <Input
                       id="price-request-product-name"
@@ -545,11 +581,12 @@ function ProductDetails({ product, userName, onBack }) {
                       label="Required Quantity"
                       type="number"
                       name="quantity"
-                      min="0"
-                      step="any"
+                      min="1"
+                      step="1"
                       value={priceRequestValues.quantity}
                       onChange={handlePriceRequestChange}
                       error={priceRequestErrors.quantity}
+                      disabled={isSubmittingPriceRequest}
                       required
                     />
                     <Input
@@ -562,6 +599,7 @@ function ProductDetails({ product, userName, onBack }) {
                       value={priceRequestValues.targetPrice}
                       onChange={handlePriceRequestChange}
                       error={priceRequestErrors.targetPrice}
+                      disabled={isSubmittingPriceRequest}
                     />
                     <div className="product-details-page__notice-textarea">
                       <label htmlFor="price-request-message">
@@ -581,6 +619,7 @@ function ProductDetails({ product, userName, onBack }) {
                         }
                         placeholder="Add any details about your request."
                         rows={4}
+                        disabled={isSubmittingPriceRequest}
                       />
                       {priceRequestErrors.message && (
                         <span
@@ -599,19 +638,17 @@ function ProductDetails({ product, userName, onBack }) {
                         {priceRequestValues.message.length}/{PRICE_REQUEST_MESSAGE_MAX_LENGTH} characters
                       </p>
                     </div>
-                    <p>
-                      This is a demo. Submitting will not send a backend request.
-                    </p>
                     <div className="product-details-page__notice-actions">
                       <Button
                         type="button"
                         variant="outline"
                         onClick={closePriceRequestForm}
+                        disabled={isSubmittingPriceRequest}
                       >
                         Cancel
                       </Button>
-                      <Button type="submit" variant="primary">
-                        Submit Demo Request
+                      <Button type="submit" variant="primary" disabled={isSubmittingPriceRequest}>
+                        {isSubmittingPriceRequest ? 'Submitting...' : 'Submit Request'}
                       </Button>
                     </div>
                   </div>

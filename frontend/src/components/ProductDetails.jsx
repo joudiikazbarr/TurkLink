@@ -28,6 +28,7 @@ function ProductDetails({ product, userName, onBack }) {
     style: 'currency',
     currency: product.currency,
   }).format(product.price)
+  const canRequestPrice = Number.isSafeInteger(product.id) && product.id >= 1
   const exporterName = product.exporterName || product.exporter?.companyName || 'Exporter'
 
   async function handlePriceRequestSubmit(event) {
@@ -59,7 +60,7 @@ function ProductDetails({ product, userName, onBack }) {
     setPriceRequestErrors(errors)
     if (Object.keys(errors).length > 0) return
 
-    if (!Number.isSafeInteger(product.id) || product.id < 1) {
+    if (!canRequestPrice) {
       setPriceRequestSubmissionError('This product does not have a valid product ID. Please select an available product.')
       return
     }
@@ -476,6 +477,8 @@ function ProductDetails({ product, userName, onBack }) {
               type="button"
               variant="primary"
               onClick={openPriceRequestForm}
+              disabled={!canRequestPrice}
+              title={canRequestPrice ? undefined : 'Price requests are only available for saved products.'}
             >
               Request a Price
             </Button>

@@ -42,7 +42,11 @@ export async function submitPriceRequest({ product_id, quantity, target_price, m
   if (response.status !== 201) {
     let message = 'The price request could not be submitted. Please try again.'
     if (typeof data?.detail === 'string' && data.detail.trim()) {
-      message = data.detail
+      const isAuthenticationError = response.status === 401
+        || (response.status === 403 && data.detail === 'Authentication credentials were not provided.')
+      message = isAuthenticationError
+        ? 'Your session has expired. Please sign in again.'
+        : data.detail
     } else if (response.status === 400) {
       const fieldErrors = data && typeof data === 'object'
         ? Object.entries(data).flatMap(([field, value]) => {

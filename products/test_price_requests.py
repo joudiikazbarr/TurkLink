@@ -4,7 +4,9 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import Resolver404, resolve, reverse
+from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIClient
 
 from .models import RFQ, Category, Company, Product, Profile
@@ -445,7 +447,9 @@ class ReceivedPriceRequestVisibilityTests(PriceRequestTestCase):
         cls.linen = make_product(cls.exporter, cls.category, 'Linen Fabric')
         importer_company = cls.importer.profile.company
         other_company = cls.other_importer.profile.company
-        start = datetime.datetime(2026, 12, 10, 9, 0, tzinfo=datetime.timezone.utc)
+        cls.start = start = datetime.datetime(
+            2026, 12, 10, 9, 0, tzinfo=datetime.timezone.utc
+        )
 
         def make_request(company, product, quantity, days):
             rfq = RFQ.objects.create(
@@ -485,6 +489,35 @@ class ReceivedPriceRequestVisibilityTests(PriceRequestTestCase):
             self.received_ids(self.exporter),
             [self.cotton_day_2.id, self.linen_day_1.id, self.cotton_day_0.id],
         )
+
+    def test_requested_at_is_the_request_creation_date(self):
+        self.client.force_authenticate(self.exporter)
+        response = self.client.get(RECEIVED_URL)
+        requested = {
+            item['id']: parse_datetime(item['requested_at'])
+            for item in response.data
+        }
+
+        self.assertEqual(requested[self.cotton_day_0.id], self.start)
+        self.assertEqual(
+            requested[self.linen_day_1.id],
+            self.start + datetime.timedelta(days=1),
+        )
+
+    def test_query_count_does_not_grow_with_the_number_of_requests(self):
+        # The product, category and Importer company/profile are loaded in
+        # the same query, so the number of queries stays the same.
+        self.client.force_authenticate(self.exporter)
+        with CaptureQueriesContext(connection) as three_requests:
+            response = self.client.get(RECEIVED_URL)
+        self.assertEqual(len(response.data), 3)
+
+        self.client.force_authenticate(self.other_exporter)
+        with CaptureQueriesContext(connection) as one_request:
+            response = self.client.get(RECEIVED_URL)
+        self.assertEqual(len(response.data), 1)
+
+        self.assertEqual(len(three_requests), len(one_request))
 
     def test_submitted_request_is_visible_only_to_the_product_owner(self):
         response = self.submit(

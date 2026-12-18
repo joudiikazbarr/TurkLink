@@ -10,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Conversation, Product, RFQ
+from .models import Company, Conversation, Product, RFQ
 from .serializers import (
     ProductCreateSerializer,
     ProductUpdateSerializer,
@@ -20,7 +20,8 @@ from .serializers import (
     PriceRequestCreateSerializer,
     ReceivedPriceRequestSerializer,
     ConversationCreateSerializer,
-    ConversationSerializer
+    ConversationSerializer,
+    ExporterProfileSerializer
 )
 from .storage import upload_product_image, delete_product_image
 
@@ -531,6 +532,10 @@ class ConversationCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        # JN-60: one conversation per Importer-Exporter pair. Known MVP
+        # limitation (Product Owner decision): there is no unique
+        # constraint on the pair, so two simultaneous first requests can
+        # still create two conversations.
         with transaction.atomic():
 
             conversation = Conversation.objects.filter(
@@ -554,4 +559,40 @@ class ConversationCreateView(APIView):
         return Response(
             ConversationSerializer(conversation).data,
             status=status.HTTP_201_CREATED
+        )
+
+
+class ExporterProfileView(APIView):
+    """GET /api/v1/exporters/{exporter_id}/ (API_CONTRACTS.md 5.1): an
+    Importer views an Exporter's profile. exporter_id is the exporter's
+    user ID, the same value POST /api/v1/conversations/ accepts, so the
+    Exporter Profile page can start a conversation without a product."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, exporter_id):
+
+        if request.user.role != "importer":
+            return Response(
+                {"detail": "Only importers can view exporter profiles."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        company = Company.objects.select_related(
+            "profile",
+            "profile__user"
+        ).filter(
+            profile__user_id=exporter_id,
+            profile__user__role="exporter"
+        ).first()
+
+        if company is None:
+            return Response(
+                {"detail": "Exporter not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        return Response(
+            ExporterProfileSerializer(company).data,
+            status=status.HTTP_200_OK
         )

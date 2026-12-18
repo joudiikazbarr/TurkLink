@@ -193,6 +193,8 @@ class ExporterProfileSerializer(serializers.ModelSerializer):
     (frontend/src/components/ExporterProfile.jsx). Every value is read
     from an existing column; the schema is unchanged:
 
+    exporterId      profiles.user_id (the exporter's user ID, used as
+                    exporter_id by POST /api/v1/conversations/)
     companyName     companies.company_name
     country         companies.country
     businessAddress companies.address
@@ -200,6 +202,11 @@ class ExporterProfileSerializer(serializers.ModelSerializer):
     phone           profiles.phone_number
     email           accounts_user.email
     """
+
+    exporterId = serializers.IntegerField(
+        source="profile.user_id",
+        read_only=True
+    )
 
     companyName = serializers.CharField(
         source="company_name",
@@ -231,6 +238,7 @@ class ExporterProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = Company
         fields = [
+            "exporterId",
             "companyName",
             "country",
             "contactPerson",

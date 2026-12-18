@@ -173,10 +173,9 @@ class StartConversationTests(ConversationTestCase):
 
 
 class ReuseConversationTests(ConversationTestCase):
-    """JN-60: an existing conversation between the same Importer and
-    Exporter is opened instead of creating a new one. Whether this should
-    be per Importer-Exporter pair or per product still needs Product Owner
-    confirmation; these tests describe the current behaviour."""
+    """JN-60: one conversation per Importer-Exporter pair. An existing
+    conversation between the same Importer and Exporter is opened instead
+    of creating a new one, whichever entry point is used."""
 
     def test_same_product_reuses_the_conversation(self):
         first = self.start(self.importer, {'product_id': self.product.id})
@@ -222,6 +221,33 @@ class ReuseConversationTests(ConversationTestCase):
                 ('Northstar Trading', 'Anatolia Textiles'),
             },
         )
+
+
+class UnavailableProductTests(ConversationTestCase):
+    """Product Owner decision: a conversation can be started even when the
+    related product is unavailable."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.unavailable_product = make_product(
+            cls.exporter, Category.objects.get(), 'Old Fabric', is_available=False
+        )
+
+    def test_conversation_can_start_from_an_unavailable_product(self):
+        response = self.start(self.importer, {'product_id': self.unavailable_product.id})
+
+        self.assertEqual(response.status_code, 201)
+        conversation = Conversation.objects.get(id=response.data['id'])
+        self.assertEqual(conversation.product_id, self.unavailable_product.id)
+        self.assertEqual(conversation.exporter_company, self.company(self.exporter))
+
+    def test_unavailable_product_reuses_the_pair_conversation(self):
+        first = self.start(self.importer, {'product_id': self.product.id})
+        second = self.start(self.importer, {'product_id': self.unavailable_product.id})
+
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.data['id'], first.data['id'])
 
 
 class ConversationValidationTests(ConversationTestCase):

@@ -6,12 +6,16 @@ import ExporterProfile from './ExporterProfile.jsx'
 import Input from './ui/Input.jsx'
 import ProductImage from './ProductImage.jsx'
 import { submitPriceRequest } from '../services/priceRequestService.js'
+import { startConversation } from '../services/conversationService.js'
+import Alert from './ui/Alert.jsx'
 
 const PRICE_REQUEST_MESSAGE_MAX_LENGTH = 500
 
 function ProductDetails({ product, userName, onBack }) {
   const [showExporterProfile, setShowExporterProfile] = useState(false)
   const [showConversation, setShowConversation] = useState(false)
+  const [isStartingConversation, setIsStartingConversation] = useState(false)
+  const [conversationError, setConversationError] = useState('')
   const [showPriceRequestForm, setShowPriceRequestForm] = useState(false)
   const [priceRequestSubmitted, setPriceRequestSubmitted] = useState(false)
   const [priceRequestValues, setPriceRequestValues] = useState({
@@ -123,6 +127,23 @@ function ProductDetails({ product, userName, onBack }) {
     setSubmittedPriceRequest(null)
     setPriceRequestSubmissionError('')
     setShowPriceRequestForm(true)
+  }
+
+  async function openConversation() {
+    if (isStartingConversation) return
+    setIsStartingConversation(true)
+    setConversationError('')
+    try {
+      // JN-60: the Exporter is identified from the selected product.
+      await startConversation({ productId: product.id })
+      setShowConversation(true)
+    } catch (error) {
+      setConversationError(
+        error instanceof Error ? error.message : 'The conversation could not be started. Please try again.',
+      )
+    } finally {
+      setIsStartingConversation(false)
+    }
   }
 
   if (showExporterProfile) {
@@ -486,11 +507,13 @@ function ProductDetails({ product, userName, onBack }) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setShowConversation(true)}
+              onClick={openConversation}
+              disabled={isStartingConversation}
             >
               Chat with Exporter
             </Button>
           </div>
+          {conversationError && <Alert variant="error">{conversationError}</Alert>}
         </Card>
       </div>
 

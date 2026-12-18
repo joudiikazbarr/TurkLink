@@ -178,3 +178,45 @@ class RFQ(models.Model):
     class Meta:
         managed = False
         db_table = 'rfqs'
+
+
+class Conversation(models.Model):
+    id = models.BigAutoField(primary_key=True)
+
+    importer_company = models.ForeignKey(
+        Company,
+        on_delete=models.DO_NOTHING,
+        db_column='importer_company_id',
+        related_name='importer_conversations'
+    )
+
+    exporter_company = models.ForeignKey(
+        Company,
+        on_delete=models.DO_NOTHING,
+        db_column='exporter_company_id',
+        related_name='exporter_conversations'
+    )
+
+    rfq = models.ForeignKey(
+        RFQ,
+        on_delete=models.DO_NOTHING,
+        db_column='rfq_id',
+        blank=True,
+        null=True
+    )
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.DO_NOTHING,
+        db_column='product_id',
+        blank=True,
+        null=True
+    )
+
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'conversations'
+

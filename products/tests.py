@@ -544,6 +544,148 @@ class ProductSearchFilterTests(UnmanagedTablesTestCase):
         response = self.client.get(self.url, {'search': 'cotton'})
 
         self.assertEqual(response.status_code, 403)
+@STORAGE_CONFIGURED
+@mock.patch('products.storage.create_client')
+class ExporterWithoutCompanyTests(UnmanagedTablesTestCase):
+    """Products whose exporter has no company (profile only) or no profile.
+
+    The models allow both: Product.exporter is required, but a user's
+    Profile and a profile's Company are separate one-to-one rows that may
+    not exist. Expectations follow the current implementation:
+    ProductListSerializer returns null exporterName/exporterCountry when
+    the company is missing, and the nested Product Details "exporter"
+    block is null when exporter.profile.company does not exist. The
+    supplier-name search goes through the same optional relations.
+    """
+
+    list_url = reverse('product-list')
+
+    @classmethod
+    def setUpTestData(cls):
+        # Control data: "Kraft Boxes" by "Bosphorus Packaging" (has a
+        # company), plus the unavailable "Old Boxes".
+        cls.data = make_catalogue()
+
+        no_company = make_user('nocompany@example.com', 'exporter')
+        Profile.objects.create(
+            user=no_company,
+            full_name='No Company Exporter',
+            role='exporter',
+        )
+        cls.hemp = cls.make_product(no_company, 'Hemp Rope')
+
+        no_profile = make_user('noprofile@example.com', 'exporter')
+        cls.jute = cls.make_product(no_profile, 'Jute Sacks')
+
+    @classmethod
+    def make_product(cls, exporter, name):
+        return Product.objects.create(
+            exporter=exporter,
+            category=cls.data['category'],
+            name=name,
+            description='Test product.',
+            price=Decimal('2.00'),
+            currency='USD',
+            available_quantity=100,
+            measurement_unit='pcs',
+            is_available=True,
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.data['importer'])
+
+    def search(self, **params):
+        response = self.client.get(self.list_url, params)
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def names(self, **params):
+        return [product['name'] for product in self.search(**params)]
+
+    def detail(self, product):
+        return self.client.get(reverse('product-detail', args=[product.id]))
+
+    # Product list / search
+
+    def test_list_includes_products_without_company_or_profile(
+        self, create_client
+    ):
+        products = {p['name']: p for p in self.search()}
+
+        self.assertEqual(
+            list(products),
+            ['Kraft Boxes', 'Hemp Rope', 'Jute Sacks'],
+        )
+        for name in ['Hemp Rope', 'Jute Sacks']:
+            self.assertIsNone(products[name]['exporterName'])
+            self.assertIsNone(products[name]['exporterCountry'])
+        self.assertEqual(
+            products['Kraft Boxes']['exporterName'],
+            'Bosphorus Packaging',
+        )
+
+    def test_suppliers_scope_does_not_crash_and_skips_them(
+        self, create_client
+    ):
+        # They have no supplier (company) name, so a supplier search
+        # cannot match them, even with their product name.
+        self.assertEqual(self.names(search='hemp', scope='suppliers'), [])
+        self.assertEqual(self.names(search='jute', scope='suppliers'), [])
+        self.assertEqual(
+            self.names(search='packaging', scope='suppliers'),
+            ['Kraft Boxes'],
+        )
+
+    def test_product_name_search_still_finds_them_in_all_scope(
+        self, create_client
+    ):
+        self.assertEqual(self.names(search='hemp'), ['Hemp Rope'])
+        self.assertEqual(self.names(search='JUTE', scope='all'), ['Jute Sacks'])
+
+    def test_all_scope_supplier_match_does_not_drop_or_add_them(
+        self, create_client
+    ):
+        # "packaging" matches only the supplier "Bosphorus Packaging".
+        self.assertEqual(self.names(search='packaging'), ['Kraft Boxes'])
+        # "s" matches the product names "Kraft Boxes" and "Jute Sacks"
+        # and the supplier name "Bosphorus Packaging": each product once.
+        self.assertEqual(
+            self.names(search='s', scope='all'),
+            ['Kraft Boxes', 'Jute Sacks'],
+        )
+
+    def test_rfqs_scope_finds_them_by_product_name(self, create_client):
+        self.assertEqual(self.names(search='rope', scope='rfqs'), ['Hemp Rope'])
+        self.assertEqual(
+            self.names(search='sacks', scope='rfqs'),
+            ['Jute Sacks'],
+        )
+
+    # Product Details
+
+    def test_details_with_profile_but_no_company(self, create_client):
+        response = self.detail(self.hemp)
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['id'], self.hemp.id)
+        self.assertEqual(data['name'], 'Hemp Rope')
+        self.assertIsNone(data['exporterName'])
+        self.assertIsNone(data['exporterCountry'])
+        self.assertIsNone(data['exporter'])
+
+    def test_details_with_no_profile(self, create_client):
+        response = self.detail(self.jute)
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['id'], self.jute.id)
+        self.assertEqual(data['name'], 'Jute Sacks')
+        self.assertIsNone(data['exporterName'])
+        self.assertIsNone(data['exporterCountry'])
+        self.assertIsNone(data['exporter'])
+
 
 @STORAGE_CONFIGURED
 @mock.patch('products.views.upload_product_image')

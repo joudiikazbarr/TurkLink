@@ -17,7 +17,8 @@ from .serializers import (
     ProductListSerializer,
     ProductDetailSerializer,
     ProductSearchSerializer,
-    RFQCreateSerializer
+    PriceRequestCreateSerializer,
+    ReceivedPriceRequestSerializer
 )
 from .storage import upload_product_image, delete_product_image
 
@@ -413,11 +414,14 @@ class ProductDetailView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
-class RFQCreateView(APIView):
+
+class PriceRequestCreateView(APIView):
+    """POST /api/v1/price-requests/: an Importer submits a Price Request
+    for one product. Status always starts as "pending"."""
+
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-
         if request.user.role != "importer":
             return Response(
                 {"detail": "Only importers can submit price requests."},
@@ -432,7 +436,7 @@ class RFQCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        serializer = RFQCreateSerializer(data=request.data)
+        serializer = PriceRequestCreateSerializer(data=request.data)
 
         if not serializer.is_valid():
             return Response(
@@ -440,33 +444,39 @@ class RFQCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        rfq = serializer.save(
+        price_request = serializer.save(
             buyer_company=buyer_company,
             status="pending"
         )
 
         return Response(
-            serializer.data,
+            PriceRequestCreateSerializer(price_request).data,
             status=status.HTTP_201_CREATED
         )
 
-    def get(self, request):
 
+class ReceivedPriceRequestsView(APIView):
+    """GET /api/v1/price-requests/received/: Price Requests for the
+    authenticated Exporter's own products (products.exporter_id)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
         if request.user.role != "exporter":
             return Response(
                 {"detail": "Only exporters can view received price requests."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        rfqs = RFQ.objects.filter(
+        price_requests = RFQ.objects.filter(
             product__exporter=request.user
         ).select_related(
-            "product",
-            "buyer_company"
-        ).order_by("-created_at")
+            "product__category",
+            "buyer_company__profile"
+        ).order_by("-created_at", "-id")
 
-        serializer = RFQCreateSerializer(
-            rfqs,
+        serializer = ReceivedPriceRequestSerializer(
+            price_requests,
             many=True
         )
 
@@ -474,4 +484,3 @@ class RFQCreateView(APIView):
             serializer.data,
             status=status.HTTP_200_OK
         )
-

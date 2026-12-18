@@ -134,8 +134,14 @@ class Product(models.Model):
         db_table = 'products'
 
 
-
 class RFQ(models.Model):
+    """An individual Price Request (Supabase table "rfqs").
+
+    One row per product. The Importer is the buyer company; the Exporter
+    is the product's exporter (products.exporter_id). The message from the
+    Importer is stored in "description".
+    """
+
     id = models.BigAutoField(primary_key=True)
 
     buyer_company = models.ForeignKey(
@@ -172,4 +178,3 @@ class RFQ(models.Model):
     class Meta:
         managed = False
         db_table = 'rfqs'
-

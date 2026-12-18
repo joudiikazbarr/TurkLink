@@ -1,6 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
+import Icon from './Icon.jsx'
+import {
+  ALLOWED_ATTACHMENTS_TEXT,
+  DOCUMENT_ACCEPT,
+  IMAGE_ACCEPT,
+  formatAttachmentSize,
+  validateAttachment,
+} from './chatAttachments.js'
+
+function AttachmentPreview({ attachment, onRemove }) {
+  const { file, kind, previewUrl } = attachment
+
+  return (
+    <li className="conversation-page__attachment">
+      {kind === 'image' && previewUrl ? (
+        <img className="conversation-page__attachment-image" src={previewUrl} alt={`Preview of ${file.name}`} />
+      ) : (
+        <span className="conversation-page__attachment-icon"><Icon name={kind === 'image' ? 'image' : 'document'} /></span>
+      )}
+      <span className="conversation-page__attachment-details">
+        <strong title={file.name}>{file.name}</strong>
+        <span>{file.name.split('.').pop().toUpperCase()} &middot; {formatAttachmentSize(file.size)}</span>
+      </span>
+      <button
+        type="button"
+        className="conversation-page__attachment-remove"
+        aria-label={`Remove ${file.name}`}
+        onClick={() => onRemove(attachment.id)}
+      >
+        <Icon name="close" size={16} />
+      </button>
+    </li>
+  )
+}
 
 function Conversation({
   exporter,
@@ -8,6 +42,12 @@ function Conversation({
   productName,
   onBack,
 }) {
+  const [attachments, setAttachments] = useState([])
+  const [attachmentErrors, setAttachmentErrors] = useState([])
+  const imageInputRef = useRef(null)
+  const fileInputRef = useRef(null)
+  const nextAttachmentId = useRef(0)
+  const previewUrls = useRef(new Map())
   const companyName = exporter?.companyName || 'Exporter'
   const currentImporter = (
     typeof importerName === 'string' ? importerName.trim() : ''
@@ -27,6 +67,44 @@ function Conversation({
       threadRef.current.scrollTop = threadRef.current.scrollHeight
     }
   }, [messages])
+
+  useEffect(() => {
+    const urls = previewUrls.current
+    return () => {
+      for (const url of urls.values()) URL.revokeObjectURL(url)
+      urls.clear()
+    }
+  }, [])
+
+  function handleAttachments(event, kind) {
+    const accepted = []
+    const errors = []
+
+    for (const file of event.target.files) {
+      const error = validateAttachment(file, kind)
+      if (error) {
+        errors.push(`${file.name}: ${error}`)
+      } else {
+        const id = nextAttachmentId.current++
+        const previewUrl = kind === 'image' ? URL.createObjectURL(file) : ''
+        if (previewUrl) previewUrls.current.set(id, previewUrl)
+        accepted.push({ id, file, kind, previewUrl })
+      }
+    }
+
+    setAttachments((current) => [...current, ...accepted])
+    setAttachmentErrors(errors)
+    event.target.value = ''
+  }
+
+  function removeAttachment(id) {
+    const url = previewUrls.current.get(id)
+    if (url) {
+      URL.revokeObjectURL(url)
+      previewUrls.current.delete(id)
+    }
+    setAttachments((current) => current.filter((item) => item.id !== id))
+  }
 
   function handleSubmit(event) {
     event.preventDefault()
@@ -229,6 +307,85 @@ function Conversation({
           border-color: #c6283d;
           outline: 2px solid rgba(198, 40, 61, .15);
         }
+        .conversation-page__attachment-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .conversation-page__attachment-actions .ui-button {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .conversation-page__attachment-note,
+        .conversation-page__attachment-errors {
+          margin: 0;
+          color: #667085;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+        .conversation-page__attachment-errors { color: #a51d35; }
+        .conversation-page__attachments {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+          gap: 8px;
+          margin: 0;
+          padding: 0;
+          list-style: none;
+        }
+        .conversation-page__attachment {
+          display: flex;
+          min-width: 0;
+          align-items: center;
+          gap: 10px;
+          padding: 8px;
+          border: 1px solid #eaecf0;
+          border-radius: 8px;
+          background: #f8f9fb;
+        }
+        .conversation-page__attachment-image,
+        .conversation-page__attachment-icon {
+          width: 48px;
+          height: 48px;
+          flex: 0 0 48px;
+          border-radius: 6px;
+        }
+        .conversation-page__attachment-image { object-fit: cover; }
+        .conversation-page__attachment-icon {
+          display: grid;
+          place-items: center;
+          background: #fff1f3;
+          color: #a51d35;
+        }
+        .conversation-page__attachment-details {
+          display: grid;
+          min-width: 0;
+          flex: 1;
+          gap: 4px;
+          color: #667085;
+          font-size: 11px;
+        }
+        .conversation-page__attachment-details strong {
+          overflow: hidden;
+          color: #344054;
+          font-size: 12px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .conversation-page__attachment-remove {
+          display: grid;
+          width: 32px;
+          height: 32px;
+          flex: 0 0 32px;
+          place-items: center;
+          border: 0;
+          border-radius: 6px;
+          background: transparent;
+          color: #667085;
+          cursor: pointer;
+        }
+        .conversation-page__attachment-remove:hover { background: #fff1f3; color: #a51d35; }
+        .conversation-page__attachment-remove:focus-visible { outline: 2px solid #c6283d; }
         @media (max-width: 600px) {
           .conversation-page { padding: 20px 14px; }
           .conversation-page__heading,
@@ -339,6 +496,36 @@ function Conversation({
           onSubmit={handleSubmit}
         >
           <label htmlFor="conversation-message">Write a demo message</label>
+          <div className="conversation-page__attachment-actions">
+            <Button variant="outline" size="small" onClick={() => fileInputRef.current.click()}>
+              <Icon name="paperclip" size={16} /> Attach files
+            </Button>
+            <Button variant="outline" size="small" onClick={() => imageInputRef.current.click()}>
+              <Icon name="image" size={16} /> Attach images
+            </Button>
+            <input ref={fileInputRef} type="file" accept={DOCUMENT_ACCEPT} multiple hidden onChange={(event) => handleAttachments(event, 'document')} aria-label="Select files" />
+            <input ref={imageInputRef} type="file" accept={IMAGE_ACCEPT} multiple hidden onChange={(event) => handleAttachments(event, 'image')} aria-label="Select images" />
+          </div>
+          <p className="conversation-page__attachment-note">
+            {ALLOWED_ATTACHMENTS_TEXT}{' '}
+            Attachments are previews only and will not be sent or saved.
+          </p>
+          {attachmentErrors.length > 0 && (
+            <div className="conversation-page__attachment-errors" role="alert">
+              {attachmentErrors.map((error, index) => <div key={`${index}-${error}`}>{error}</div>)}
+            </div>
+          )}
+          {attachments.length > 0 && (
+            <ul className="conversation-page__attachments" aria-label="Selected attachments">
+              {attachments.map((attachment) => (
+                <AttachmentPreview
+                  key={attachment.id}
+                  attachment={attachment}
+                  onRemove={removeAttachment}
+                />
+              ))}
+            </ul>
+          )}
           <div className="conversation-page__composer-row">
             <textarea
               id="conversation-message"

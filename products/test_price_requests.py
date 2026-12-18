@@ -381,7 +381,7 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
             set(item),
             {
                 'id', 'product_id', 'product_name', 'product_category',
-                'importer_name', 'importer_company', 'quantity',
+                'importer_name', 'quantity',
                 'target_price', 'message', 'requested_at', 'status',
             },
         )
@@ -389,7 +389,7 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
         self.assertEqual(item['product_name'], 'Cotton Fabric')
         self.assertEqual(item['product_category'], 'Textiles & Fabrics')
         self.assertEqual(item['importer_name'], 'Aylin Demir')
-        self.assertEqual(item['importer_company'], 'Marmara Imports')
+        self.assertNotIn('importer_company', item)
         self.assertEqual(item['quantity'], 3000)
         self.assertEqual(item['target_price'], '4.20')
         self.assertEqual(item['message'], 'Please share your best price.')
@@ -405,7 +405,20 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
         item = next(i for i in response.data if i['id'] == self.newer.id)
 
         self.assertIsNone(item['importer_name'])
-        self.assertEqual(item['importer_company'], 'Northstar Trading')
+        self.assertNotIn('importer_company', item)
+
+    def test_importer_company_details_are_not_returned(self):
+        # Product Owner decision (JN-51): the Importer's name is shown,
+        # but company details are outside the MVP scope.
+        response = self.get_received(self.exporter)
+        body = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        for item in response.data:
+            self.assertIn('importer_name', item)
+            self.assertNotIn('importer_company', item)
+        self.assertNotIn('Marmara Imports', body)
+        self.assertNotIn('Northstar Trading', body)
 
     def test_exporter_with_no_requests_gets_an_empty_list(self):
         exporter = make_user(

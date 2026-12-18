@@ -121,6 +121,11 @@ class Product(models.Model):
     measurement_unit = models.TextField()
     is_available = models.BooleanField()
 
+    # Path of the product's image in the Supabase Storage bucket
+    # "product-images". The database keeps it in products.image_path;
+    # there is no separate product_images table.
+    image_path = models.TextField(blank=True, null=True)
+
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
 
@@ -129,24 +134,14 @@ class Product(models.Model):
         db_table = 'products'
 
 
-class ProductImage(models.Model):
-    id = models.BigAutoField(primary_key=True)
-
-    product = models.ForeignKey(
-        Product,
-        on_delete=models.DB_CASCADE,
-        db_column='product_id'
-    )
-
-    storage_path = models.TextField()
-    created_at = models.DateTimeField(db_default=Now())
-
-    class Meta:
-        managed = False
-        db_table = 'product_images'
-
-
 class RFQ(models.Model):
+    """An individual Price Request (Supabase table "rfqs").
+
+    One row per product. The Importer is the buyer company; the Exporter
+    is the product's exporter (products.exporter_id). The message from the
+    Importer is stored in "description".
+    """
+
     id = models.BigAutoField(primary_key=True)
 
     buyer_company = models.ForeignKey(

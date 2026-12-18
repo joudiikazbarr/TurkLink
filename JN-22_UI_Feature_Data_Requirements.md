@@ -37,7 +37,8 @@ A requirement can be approved for the MVP even when it is not implemented in the
 - Importers browse products, search/filter, view details, compare products, submit individual Price Requests, and communicate with Exporters.
 - Exporters add/manage their own products, receive Price Requests, and communicate with Importers.
 - A Price Request is associated with one specific product. Each product has an independent Price Request.
-- The Shopping Cart must not create a collective or combined Price Request.
+- Collective or combined Price Requests are not supported.
+- The Shopping Cart is out of scope for the MVP (Product Owner decision).
 - Importers can start a conversation from Product Details or an Exporter Profile without submitting a Price Request first.
 - Chat is independent of the Price Request workflow.
 - Conversations must be saved and accessible when users return.
@@ -52,7 +53,8 @@ Do not add the following as MVP features:
 - Multi-language Support.
 - AI Product Recommendations.
 - AI Translation.
-- Collective/combined Price Request from the Shopping Cart.
+- Shopping Cart (Product Owner decision: out of scope for the MVP).
+- Collective/combined Price Requests.
 - Requiring a Price Request before starting a chat.
 - Restricting product comparison to the same category or the same Exporter.
 
@@ -78,7 +80,7 @@ The following user stories express the user goals covered by the approved projec
 | IMP-05 | As an Importer, I want to view a product's details and its associated Exporter so that I can evaluate the product and its source. | Product information and associated Exporter information are displayed, with entry points to Price Request and Chat. |
 | IMP-06 | As an Importer, I want to compare selected products from different Exporters and categories so that I can evaluate alternatives side by side. | Selected products can be compared without restricting the comparison to one Exporter or one category. |
 | IMP-07 | As an Importer, I want to submit a Price Request for one specific product so that I can request pricing for that product. | Each submitted request is linked to exactly one product and the UI confirms success or explains failure. |
-| IMP-08 | As an Importer, I want to add and remove products in my Shopping Cart so that I can keep track of products I am considering. | Cart contents are shown; each product remains eligible for its own separate Price Request; no combined request is created. |
+| IMP-08 | *Removed: the Shopping Cart is out of scope for the MVP (Product Owner decision). The ID is kept so other story IDs stay stable.* | — |
 | IMP-09 | As an Importer, I want to start a conversation from Product Details or an Exporter Profile without first submitting a Price Request so that I can ask questions directly. | Chat can be opened independently of the Price Request workflow. |
 | IMP-10 | As an Importer, I want to send and receive text messages, images, and files so that I can communicate product-related information. | Messages and supported attachments can be exchanged and remain available when the conversation is reopened. |
 | IMP-11 | As an Importer, I want to view my conversations, notifications, profile, and settings so that I can manage my marketplace activity and account. | Existing conversations remain accessible; relevant notifications are distinguishable as new or viewed; profile and agreed settings can be viewed/updated. |
@@ -108,9 +110,9 @@ The following user stories express the user goals covered by the approved projec
 ### 3.4 User-story scope notes
 
 - These stories cover only the approved MVP features in the project brief and Zainab's checklist.
-- Shopping Cart is a **Should Have** item in Zainab's checklist; Notifications and Settings are also marked **Should Have**.
+- Shopping Cart was a **Should Have** item in Zainab's checklist; the Product Owner has since placed it out of scope for the MVP. Notifications and Settings are marked **Should Have**.
 - Chat can begin from Product Details or an Exporter Profile and does not depend on a Price Request.
-- Each Price Request concerns one product only. Cart contents must not be submitted as one combined request.
+- Each Price Request concerns one product only. Combined requests are not supported.
 - Orders Management, Multi-language Support, AI Product Recommendations, and AI Translation are excluded.
 - No story here specifies an API contract, database design, or implementation technology; those are outside Samar's JN-22 task.
 
@@ -168,13 +170,11 @@ The following user stories express the user goals covered by the approved projec
 
 | Page / Feature Name | Required Data | User Input | Displayed Data | Required Operations |
 |---|---|---|---|---|
-| Submit Price Request Page | The specific selected product; required Price Request fields; validation result; submission result. Exact request fields and lifecycle/status values need confirmation. | Importer enters the required Price Request information for one selected product and submits it. | Selected product identity; Price Request form; required-field validation; confirmation message after successful submission; error feedback if submission fails. | Submit a Price Request for one specific product, validate required fields, associate the request with that product only, and show confirmation after successful submission. Exporter must be able to view the incoming request. A cart must not create a combined request. **Current prototype:** Create RFQ modal contains Product name and Quantity inputs, but Submit only closes the modal; it does not validate, save, or send a request. The approved Price Request workflow is **not implemented** in the supplied source. |
+| Submit Price Request Page | The specific selected product; required Price Request fields; validation result; submission result. Exact request fields and lifecycle/status values need confirmation. | Importer enters the required Price Request information for one selected product and submits it. | Selected product identity; Price Request form; required-field validation; confirmation message after successful submission; error feedback if submission fails. | Submit a Price Request for one specific product, validate required fields, associate the request with that product only, and show confirmation after successful submission. Exporter must be able to view the incoming request. Combined requests are not supported. **Current prototype:** Create RFQ modal contains Product name and Quantity inputs, but Submit only closes the modal; it does not validate, save, or send a request. The approved Price Request workflow is **not implemented** in the supplied source. |
 
-### 10. Shopping Cart Page — Should Have
+### 10. Shopping Cart Page — Removed (Out of MVP Scope)
 
-| Page / Feature Name | Required Data | User Input | Displayed Data | Required Operations |
-|---|---|---|---|---|
-| Shopping Cart Page — Should Have | Selected product records; product identifiers and agreed summary information; separate Price Request association/action for each product. Cart persistence and quantity behavior need confirmation. | Importer adds products, removes products, and selects an individual product for its Price Request. | Products selected in the cart; agreed product summary information; separate Price Request action for each product; empty-cart state. | Allow the Importer to add and remove products. Display selected products. Keep each product's Price Request independent. Never create a collective/combined request from the cart. **Current prototype:** A Shopping Cart page or cart behavior is **not implemented** in the supplied source. |
+The Product Owner has decided that the Shopping Cart is out of scope for the MVP. There is no Shopping Cart page. Section numbering is kept so that references to later sections remain valid.
 
 ### 11. Exporter Dashboard
 
@@ -245,7 +245,6 @@ The following should be considered when reviewing acceptance criteria for the pa
 - Product information is missing in comparison.
 - A Price Request submission fails or is repeated.
 - A Price Request is associated with the wrong product (must be prevented).
-- A cart action attempts to create one combined request (must not be allowed).
 - A user attempts to start a chat only after a Price Request; the UI must not impose this restriction.
 - A message or attachment fails to send.
 - An unsupported or oversized attachment is selected; exact limits need confirmation.
@@ -316,7 +315,6 @@ The supplied source does not contain completed implementations for:
 - Product-name search/filter against a real product catalogue.
 - Product comparison.
 - Individual Price Request submission and Exporter received Price Requests view.
-- Shopping Cart.
 - Conversations List and Chat Details.
 - Image/file sharing in chat.
 - User Profile editing.
@@ -341,7 +339,7 @@ The following details are not fully specified in the supplied brief/checklist an
 7. Exact settings included in the MVP.
 8. Which events create notifications and how viewed/unviewed status works.
 9. Allowed image/file types and maximum attachment size.
-10. Whether cart contents persist between sessions and whether quantity can be edited.
+10. ~~Whether cart contents persist between sessions and whether quantity can be edited.~~ Resolved: the Shopping Cart is out of scope for the MVP (Product Owner decision).
 11. Product deletion behavior and any confirmation step.
 12. Whether any additional message controls (such as edit/delete/read receipts) are in scope; do not assume these are included.
 
@@ -367,7 +365,6 @@ This section provides JN-22 review feedback so the team can turn the documented 
 | Product Details | Verify the selected product and associated Exporter information are displayed; verify both Price Request and Chat entry points are available; verify Chat does not require a Price Request. Confirm the exact detail fields. |
 | Compare Products | Verify selected products appear side by side; verify products from different Exporters and categories can be compared. Confirm the comparison attributes and selection limit. |
 | Submit Price Request | Verify a request is linked to exactly one selected product; verify required form inputs; verify validation and success/failure feedback; verify one product's request is not combined with another. Confirm form fields and request statuses. |
-| Shopping Cart — Should Have | Verify products can be added and removed; verify selected products are displayed; verify each product has an independent Price Request path; verify no collective request action exists. Confirm quantity handling and whether cart contents persist. |
 | Exporter Dashboard | Verify an Exporter can reach the dashboard and access product management, received Price Requests, and messaging. Confirm which dashboard metrics are approved. |
 | Add Product | Verify required product information is validated; valid product information can be saved; success/failure feedback is shown. Confirm exact product fields and validation rules. |
 | Manage Products | Verify an Exporter sees their own products; can edit/delete their own products; cannot edit/delete another Exporter's products. Confirm delete confirmation/soft-delete behavior if applicable. |
@@ -385,7 +382,7 @@ The team should also verify the following end-to-end rules:
 1. **Role access:** Importer-only and Exporter-only pages/actions are available only to the appropriate role.
 2. **Product ownership:** An Exporter cannot modify or delete another Exporter's product.
 3. **Price Request integrity:** Every Price Request is tied to one and only one product; the associated Exporter can identify the product and Importer.
-4. **Cart separation:** The Shopping Cart does not create a combined or collective Price Request.
+4. **No combined requests:** No feature creates a combined or collective Price Request.
 5. **Chat independence:** Chat can be started from Product Details or an Exporter Profile without a Price Request.
 6. **Conversation persistence:** Participants can reopen saved conversations and access prior messages.
 7. **Truthful feedback:** The interface must not report success if saving, sending, uploading, or loading has failed.
@@ -397,8 +394,8 @@ The team should also verify the following end-to-end rules:
 - The checklist identifies the required pages and basic actions, but several field-level details remain undefined. The Product Owner/team should confirm the items listed in Section 7 before treating the corresponding acceptance criteria as final.
 - The current frontend ZIP is a prototype with demo/local behavior in several places. Acceptance criteria should describe the required product behavior, not mistake demo data or placeholder controls for completed functionality.
 - The term **Price Request** should be used consistently. It must not be replaced with **Order**, because Orders Management is excluded.
-- The cart, individual Price Request, and chat workflows should be tested separately to prevent accidental coupling.
-- The scope labels **Should Have** for Shopping Cart, Notifications, and Settings should be preserved unless the Product Owner changes their priority.
+- The individual Price Request and chat workflows should be tested separately to prevent accidental coupling.
+- The scope labels **Should Have** for Notifications and Settings should be preserved unless the Product Owner changes their priority. The Shopping Cart is out of scope for the MVP (Product Owner decision).
 - API endpoints, request/response payloads, database tables, and schema decisions are not included here; they belong to the separate API/backend workstream, not this JN-22 deliverable.
 
 ---

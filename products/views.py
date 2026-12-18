@@ -123,7 +123,9 @@ def filter_products(products, search, scope):
         return products
 
     product_name = Q(name__icontains=search)
-    supplier_name = Q(company__company_name__icontains=search)
+    supplier_name = Q(
+        exporter__profile__company__company_name__icontains=search
+    )
 
     if scope == ProductSearchSerializer.SCOPE_SUPPLIERS:
         return products.filter(supplier_name)

@@ -243,7 +243,7 @@ class ProductDetailSerializer(ProductListSerializer):
     description = serializers.CharField(read_only=True)
 
     exporter = ExporterProfileSerializer(
-        source="company",
+        source="exporter.profile.company",
         read_only=True
     )
 

@@ -10,7 +10,7 @@ import Alert from './ui/Alert.jsx'
 import Spinner from './ui/Spinner.jsx'
 import ProductUpdate from './ProductUpdate.jsx'
 
-function Products({ userName, role }) {
+function Products({ userName, role, onAddToCart }) {
   const isImporter = role === 'Importer'
   const [products, setProducts] = useState(isImporter ? [] : productsData)
   const [isLoadingProducts, setIsLoadingProducts] = useState(isImporter)
@@ -464,6 +464,8 @@ function Products({ userName, role }) {
         }
         .products-page__action {
           width: 100%;
+          display: grid;
+          gap: 8px;
           margin-top: auto;
           padding-top: 14px;
         }
@@ -892,6 +894,16 @@ function Products({ userName, role }) {
                     )}
 
                     <div className="products-page__action">
+                      {isImporter && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          aria-label={`Add ${product.name} to cart`}
+                          onClick={() => onAddToCart(product)}
+                        >
+                          Add to Cart
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="outline"

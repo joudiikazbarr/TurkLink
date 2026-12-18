@@ -13,10 +13,25 @@ class Profile(models.Model):
         db_column='user_id'
     )
 
-    full_name = models.CharField(max_length=100, blank=True, null=True)
+    full_name = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
+
     role = models.CharField(max_length=20)
-    phone_number = models.CharField(max_length=30, blank=True, null=True)
-    preferred_language = models.CharField(max_length=10, blank=True, null=True)
+
+    phone_number = models.CharField(
+        max_length=30,
+        blank=True,
+        null=True
+    )
+
+    preferred_language = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True
+    )
 
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
@@ -36,7 +51,13 @@ class Company(models.Model):
     )
 
     company_name = models.CharField(max_length=150)
-    country = models.CharField(max_length=100, blank=True, null=True)
+
+    country = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
+
     address = models.TextField(blank=True, null=True)
     verification_status = models.CharField(max_length=20, blank=True, null=True)
     logo_path = models.TextField(blank=True, null=True)
@@ -100,6 +121,11 @@ class Product(models.Model):
     measurement_unit = models.TextField()
     is_available = models.BooleanField()
 
+    # Path of the product's image in the Supabase Storage bucket
+    # "product-images". The database keeps it in products.image_path;
+    # there is no separate product_images table.
+    image_path = models.TextField(blank=True, null=True)
+
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
 
@@ -108,24 +134,14 @@ class Product(models.Model):
         db_table = 'products'
 
 
-class ProductImage(models.Model):
-    id = models.BigAutoField(primary_key=True)
-
-    product = models.ForeignKey(
-        Product,
-        on_delete=models.DB_CASCADE,
-        db_column='product_id'
-    )
-
-    storage_path = models.TextField()
-    created_at = models.DateTimeField(db_default=Now())
-
-    class Meta:
-        managed = False
-        db_table = 'product_images'
-
-
 class RFQ(models.Model):
+    """An individual Price Request (Supabase table "rfqs").
+
+    One row per product. The Importer is the buyer company; the Exporter
+    is the product's exporter (products.exporter_id). The message from the
+    Importer is stored in "description".
+    """
+
     id = models.BigAutoField(primary_key=True)
 
     buyer_company = models.ForeignKey(
@@ -140,8 +156,13 @@ class RFQ(models.Model):
         db_column='product_id'
     )
 
-    description = models.TextField(blank=True, null=True)
+    description = models.TextField(
+        blank=True,
+        null=True
+    )
+
     status = models.CharField(max_length=20)
+
     quantity = models.IntegerField()
 
     target_price = models.DecimalField(
@@ -198,3 +219,4 @@ class Conversation(models.Model):
     class Meta:
         managed = False
         db_table = 'conversations'
+

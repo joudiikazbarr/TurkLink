@@ -77,13 +77,10 @@ export async function submitPriceRequest({ product_id, quantity, target_price, m
   return data
 }
 
-export async function getReceivedPriceRequests({ status = '', page = 1 } = {}) {
-  const params = new URLSearchParams()
-  if (status) params.set('status', status)
-  if (page) params.set('page', String(page))
-
-  const query = params.toString()
-  const url = `/api/v1/price-requests/received/${query ? `?${query}` : ''}`
+// The backend returns every received request in one unpaginated list and
+// does not support ?status= or ?page=, so the page filters by status locally.
+export async function getReceivedPriceRequests() {
+  const url = '/api/v1/price-requests/received/'
 
   let response
   let data
@@ -113,19 +110,15 @@ export async function getReceivedPriceRequests({ status = '', page = 1 } = {}) {
     throw new PriceRequestApiError(message, response.status)
   }
 
-  const isPaginated = data && !Array.isArray(data) && Array.isArray(data.results)
-  const items = isPaginated ? data.results : (Array.isArray(data) ? data : [])
+  const items = Array.isArray(data) ? data : []
 
   return {
     requests: items.map(mapPriceRequest),
-    count: isPaginated ? (data.count ?? items.length) : items.length,
-    next: isPaginated ? data.next : null,
-    previous: isPaginated ? data.previous : null,
   }
 }
 
-export async function listReceivedPriceRequests(options) {
-  const result = await getReceivedPriceRequests(options)
+export async function listReceivedPriceRequests() {
+  const result = await getReceivedPriceRequests()
   return result.requests
 }
 
@@ -139,12 +132,9 @@ export function mapPriceRequest(request) {
     productCategory: product.category ?? request.productCategory ?? request.product_category ?? null,
     productImage: product.image ?? product.image_path ?? request.product_image ?? null,
     importerName: importer.contact_person ?? request.importerName ?? request.importer_name ?? '',
-    importerCompany: importer.company_name ?? request.importerCompany ?? request.importer_company ?? '',
-    importerEmail: importer.email ?? request.importerEmail ?? request.importer_email ?? '',
     quantity: request.quantity,
     requestedAt: request.created_at ?? request.requestedAt ?? request.requested_at ?? null,
     targetPrice: request.target_price ?? request.targetPrice ?? null,
-    message: request.message ?? '',
     status: request.status ?? '',
   }
 }

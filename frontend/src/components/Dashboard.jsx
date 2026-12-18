@@ -54,7 +54,7 @@ function Sidebar({ role, currentPage, onNavigate, cartItemCount }) {
       && (item.label !== 'Shopping Cart' || role === 'Importer')
       && (role === 'Exporter'
         ? item.label !== 'Products'
-        : item.label !== 'My Products' && item.label !== 'My RFQs')
+        : item.label !== 'My Products')
     )),
   }))
 

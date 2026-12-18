@@ -176,57 +176,66 @@ test('does not automatically retry failed requests', async () => {
   assert.equal(fetchCount, 1)
 })
 
-test('loads and normalizes paginated received price requests', async () => {
+test('loads received price requests from the unpaginated backend list', async () => {
   let request
   globalThis.fetch = async (url, options) => {
     request = { url, options }
-    return mockResponse(200, {
-      count: 1,
-      next: null,
-      previous: null,
-      results: [{
-        id: 12,
-        product: { id: 7, name: 'Cotton Fabric', image: null },
-        importer: {
-          company_name: 'Marmara Imports',
-          contact_person: 'Aylin Demir',
-          email: 'aylin@example.com',
-        },
-        quantity: 3000,
-        message: 'Please quote',
-        status: 'pending',
-        created_at: '2026-12-12T10:30:00Z',
-      }],
-    })
+    // Shape returned by GET /api/v1/price-requests/received/ on main.
+    return mockResponse(200, [{
+      id: 12,
+      product_id: 7,
+      product_name: 'Cotton Fabric',
+      product_category: 'Textiles & Fabrics',
+      importer_name: 'Aylin Demir',
+      quantity: 3000,
+      target_price: '4.20',
+      message: 'Please quote',
+      requested_at: '2026-12-12T10:30:00Z',
+      status: 'pending',
+    }])
   }
 
-  const result = await getReceivedPriceRequests({ status: 'pending', page: 2 })
+  const result = await getReceivedPriceRequests()
 
-  assert.equal(request.url, '/api/v1/price-requests/received/?status=pending&page=2')
+  assert.equal(request.url, '/api/v1/price-requests/received/')
+  assert.equal(request.options.method, 'GET')
   assert.equal(request.options.credentials, 'include')
-  assert.equal(result.count, 1)
-  assert.equal(result.requests[0].productName, 'Cotton Fabric')
-  assert.equal(result.requests[0].importerCompany, 'Marmara Imports')
-  assert.equal(result.requests[0].importerName, 'Aylin Demir')
-  assert.equal(result.requests[0].importerEmail, 'aylin@example.com')
-  assert.equal(result.requests[0].requestedAt, '2026-12-12T10:30:00Z')
+  assert.deepEqual(result.requests, [{
+    id: 12,
+    productName: 'Cotton Fabric',
+    productCategory: 'Textiles & Fabrics',
+    productImage: null,
+    importerName: 'Aylin Demir',
+    quantity: 3000,
+    requestedAt: '2026-12-12T10:30:00Z',
+    targetPrice: '4.20',
+    status: 'pending',
+  }])
 })
 
-test('normalizes a plain-array received price requests response', async () => {
+test('does not map importer company, email or the request message', async () => {
   globalThis.fetch = async () => mockResponse(200, [{
     id: 8,
     product_name: 'Fabric',
     importer_name: 'Emre Kaya',
     importer_company: 'Northstar',
+    importer_email: 'emre@example.com',
+    message: 'Hello',
     quantity: 500,
-    status: 'responded',
+    status: 'offers_received',
   }])
 
   const result = await getReceivedPriceRequests()
+  const [mapped] = result.requests
 
-  assert.equal(result.count, 1)
-  assert.equal(result.requests[0].productName, 'Fabric')
-  assert.equal(result.requests[0].importerName, 'Emre Kaya')
+  assert.equal(mapped.importerName, 'Emre Kaya')
+  assert.equal(mapped.status, 'offers_received')
+  for (const field of ['importerCompany', 'importerEmail', 'message']) {
+    assert.equal(field in mapped, false, `${field} must not be mapped`)
+  }
+  assert.equal(JSON.stringify(result).includes('Northstar'), false)
+  assert.equal(JSON.stringify(result).includes('emre@example.com'), false)
+  assert.equal(JSON.stringify(result).includes('Hello'), false)
 })
 
 test('returns an empty result for an empty received requests array', async () => {
@@ -235,7 +244,6 @@ test('returns an empty result for an empty received requests array', async () =>
   const result = await getReceivedPriceRequests()
 
   assert.deepEqual(result.requests, [])
-  assert.equal(result.count, 0)
 })
 
 test('maps received requests 401 and 403 responses', async () => {

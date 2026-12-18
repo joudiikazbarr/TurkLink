@@ -34,18 +34,6 @@ function PriceRequestDetails({ request, onClose }) {
           <dt>Importer</dt>
           <dd>{request.importerName}</dd>
         </div>
-        {request.importerCompany && (
-          <div>
-            <dt>Company</dt>
-            <dd>{request.importerCompany}</dd>
-          </div>
-        )}
-        {request.importerEmail && (
-          <div>
-            <dt>Email</dt>
-            <dd>{request.importerEmail}</dd>
-          </div>
-        )}
         {request.productCategory && (
           <div>
             <dt>Category</dt>
@@ -75,13 +63,6 @@ function PriceRequestDetails({ request, onClose }) {
           </div>
         )}
       </dl>
-
-      {request.message && (
-        <div className="price-request-details__message">
-          <h3>Message</h3>
-          <p>{request.message}</p>
-        </div>
-      )}
     </aside>
   )
 }

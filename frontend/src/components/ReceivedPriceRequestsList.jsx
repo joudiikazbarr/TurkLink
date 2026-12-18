@@ -49,7 +49,6 @@ function ReceivedPriceRequestsList({ requests, selectedRequestId, onSelect }) {
                 <td>
                   <div className="received-requests-list__importer">
                     <strong>{request.importerName}</strong>
-                    {request.importerCompany && <span>{request.importerCompany}</span>}
                   </div>
                 </td>
                 <td>{request.quantity}</td>
@@ -96,7 +95,6 @@ function ReceivedPriceRequestsList({ requests, selectedRequestId, onSelect }) {
               </span>
               <span className="received-requests-list__card-info">
                 {request.importerName}
-                {request.importerCompany ? ` · ${request.importerCompany}` : ''}
               </span>
               <span className="received-requests-list__card-bottom">
                 <span>{request.quantity}</span>

@@ -4,7 +4,6 @@ import Icon from './Icon.jsx'
 import MyProducts from './MyProducts.jsx'
 import Products from './Products.jsx'
 import ReceivedPriceRequestsPage from './ReceivedPriceRequestsPage.jsx'
-import ShoppingCart from './ShoppingCart.jsx'
 import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
@@ -33,7 +32,6 @@ const dashboardNavigationItems = [
   { label: 'Dashboard', icon: 'home', group: 'WORKSPACE' },
   { label: 'Find Suppliers', icon: 'searchUser', group: 'WORKSPACE' },
   { label: 'Products', icon: 'layers', group: 'WORKSPACE' },
-  { label: 'Shopping Cart', icon: 'box', group: 'WORKSPACE' },
   { label: 'My Products', icon: 'layers', group: 'WORKSPACE' },
   { label: 'My RFQs', icon: 'document', group: 'WORKSPACE' },
   { label: 'Messages', icon: 'message', group: 'WORKSPACE' },
@@ -46,12 +44,11 @@ function getNavigationLabel(label, role) {
   return label
 }
 
-function Sidebar({ role, currentPage, onNavigate, cartItemCount }) {
+function Sidebar({ role, currentPage, onNavigate }) {
   const groups = ['WORKSPACE', 'ACCOUNT'].map((title) => ({
     title,
     items: dashboardNavigationItems.filter((item) => (
       item.group === title
-      && (item.label !== 'Shopping Cart' || role === 'Importer')
       && (role === 'Exporter'
         ? item.label !== 'Products'
         : item.label !== 'My Products')
@@ -70,16 +67,13 @@ function Sidebar({ role, currentPage, onNavigate, cartItemCount }) {
             <p className="sidebar-group-title">{group.title}</p>
             {group.items.map(({ label, icon }) => {
               const visibleLabel = getNavigationLabel(label, role)
-              const accessibleLabel = label === 'Shopping Cart' && cartItemCount > 0
-                ? `${visibleLabel}, ${cartItemCount} items`
-                : visibleLabel
 
               return (
                 <button
                   key={label}
                   type="button"
                   className={`${currentPage === label ? 'active' : ''} ${label === 'Settings' ? 'settings-nav-item' : ''}`.trim()}
-                  aria-label={accessibleLabel}
+                  aria-label={visibleLabel}
                   aria-current={currentPage === label ? 'page' : undefined}
                   title={visibleLabel}
                   onClick={() => onNavigate(label)}
@@ -87,11 +81,6 @@ function Sidebar({ role, currentPage, onNavigate, cartItemCount }) {
                   <Icon name={icon} size={20} />
                   <span>{visibleLabel}</span>
                   {label === 'Messages' && <span className="message-badge">5</span>}
-                  {label === 'Shopping Cart' && cartItemCount > 0 && (
-                    <span className="message-badge">
-                      {cartItemCount > 99 ? '99+' : cartItemCount}
-                    </span>
-                  )}
                 </button>
               )
             })}
@@ -500,8 +489,6 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
   const [currentPage, setCurrentPage] = useState('Dashboard')
   const [globalSearch, setGlobalSearch] = useState('')
   const [searchScope, setSearchScope] = useState('all')
-  const [cartItems, setCartItems] = useState([])
-  const cartItemCount = cartItems.reduce((count, item) => count + item.quantity, 0)
   const firstName = userName.trim().split(/\s+/)[0]
   const pageTitle = role === 'Exporter' && currentPage === 'Find Suppliers'
     ? 'Find Buyers'
@@ -525,48 +512,12 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
     && `${rfq.id} ${rfq.product} ${rfq.category} ${rfq.status}`.toLocaleLowerCase().includes(searchTerm)
   ))
 
-  function addProductToCart(product) {
-    setCartItems((currentItems) => {
-      const existingItem = currentItems.find((item) => item.id === product.id)
-      if (existingItem) {
-        return currentItems.map((item) => (
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        ))
-      }
-
-      return [...currentItems, { ...product, quantity: 1 }]
-    })
-  }
-
-  function increaseCartItemQuantity(productId) {
-    setCartItems((currentItems) => currentItems.map((item) => (
-      item.id === productId ? { ...item, quantity: item.quantity + 1 } : item
-    )))
-  }
-
-  function decreaseCartItemQuantity(productId) {
-    setCartItems((currentItems) => currentItems.map((item) => (
-      item.id === productId
-        ? { ...item, quantity: Math.max(1, item.quantity - 1) }
-        : item
-    )))
-  }
-
-  function removeCartItem(productId) {
-    setCartItems((currentItems) => currentItems.filter(
-      (item) => item.id !== productId
-    ))
-  }
-
   return (
     <div className="dashboard-page">
       <Sidebar
         role={role}
         currentPage={currentPage}
         onNavigate={setCurrentPage}
-        cartItemCount={cartItemCount}
       />
       <div className="dashboard-shell">
         <Topbar
@@ -610,15 +561,6 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
               onSearchQueryChange={setGlobalSearch}
               searchScope={searchScope}
               onSearchScopeChange={setSearchScope}
-              onAddToCart={addProductToCart}
-            />
-          ) : currentPage === 'Shopping Cart' && role === 'Importer' ? (
-            <ShoppingCart
-              items={cartItems}
-              onIncreaseQuantity={increaseCartItemQuantity}
-              onDecreaseQuantity={decreaseCartItemQuantity}
-              onRemoveItem={removeCartItem}
-              onBrowseProducts={() => setCurrentPage('Products')}
             />
           ) : currentPage === 'Find Suppliers' ? (
             <FindSuppliersPage

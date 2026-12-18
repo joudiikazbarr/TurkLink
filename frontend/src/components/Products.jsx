@@ -13,7 +13,6 @@ import ProductUpdate from './ProductUpdate.jsx'
 function Products({
   userName,
   role,
-  onAddToCart,
   searchQuery = '',
   onSearchQueryChange = () => {},
   searchScope = 'all',
@@ -922,16 +921,6 @@ function Products({
                     )}
 
                     <div className="products-page__action">
-                      {isImporter && (
-                        <Button
-                          type="button"
-                          variant="primary"
-                          aria-label={`Add ${product.name} to cart`}
-                          onClick={() => onAddToCart(product)}
-                        >
-                          Add to Cart
-                        </Button>
-                      )}
                       <Button
                         type="button"
                         variant="outline"

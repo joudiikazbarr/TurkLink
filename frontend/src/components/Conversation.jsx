@@ -507,7 +507,7 @@ function Conversation({
             <input ref={imageInputRef} type="file" accept={IMAGE_ACCEPT} multiple hidden onChange={(event) => handleAttachments(event, 'image')} aria-label="Select images" />
           </div>
           <p className="conversation-page__attachment-note">
-            {ALLOWED_ATTACHMENTS_TEXT}
+            {ALLOWED_ATTACHMENTS_TEXT}{' '}
             Attachments are previews only and will not be sent or saved.
           </p>
           {attachmentErrors.length > 0 && (

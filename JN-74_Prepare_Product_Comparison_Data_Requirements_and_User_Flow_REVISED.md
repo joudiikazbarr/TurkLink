@@ -54,33 +54,50 @@ The displayed information must:
 
 ### 3.2 Information Sources
 
-The parent story identifies the requirement to display agreed product information but does not enumerate the exact fields.
+The parent story identifies the requirement to display agreed product information but does not enumerate the exact fields. The Product Owner has since confirmed the MVP comparison fields (Section 3.2.1).
 
-The relevant information should therefore be taken from:
+The information is taken from:
 
 - **Browse Available Products:** Product listing information.
 - **View Product Details and Exporter Profile:** Product details and associated Exporter information.
 
-The exact fields displayed must follow the product information available and agreed in the project interface.
+### 3.2.1 Approved MVP Comparison Fields (Product Owner decision)
 
-### 3.2.1 Product Fields Available for Comparison
+The Product Owner has confirmed the following fields for the MVP product comparison. These define the **approved scope**:
 
-The current comparison view on the `main` branch (`frontend/src/components/Products.jsx`, the "Compare Products" table) displays the following rows for each selected product. The values come from the product list API (`GET /api/v1/products/`, `ProductListSerializer` in `products/serializers.py`).
+| # | Comparison field | Description |
+|---|---|---|
+| 1 | Image | The product image, or an empty placeholder when no image is set. |
+| 2 | Product name | The product's name. |
+| 3 | Category | The product's category. |
+| 4 | Price | The product price, shown with its currency. |
+| 5 | Available quantity | The available quantity, with its measurement unit when one is set. |
+| 6 | Availability | Whether the product is available. |
+| 7 | Exporter | The associated Exporter's company name. |
 
-| Comparison row | Product data field (API) | Notes |
+**Excluded by Product Owner decision:** **Exporter country** must **not** be included in the product comparison. It is not part of the approved MVP comparison fields.
+
+No other fields are part of the approved comparison scope. The product description remains available in Product Details but is not a comparison field.
+
+### 3.2.2 Implementation Details (for reference, not scope)
+
+This section records how the approved fields map to the current implementation. It describes the code, not the agreed scope; if they differ, Section 3.2.1 applies.
+
+The comparison view on the `main` branch is the "Compare Products" table in `frontend/src/components/Products.jsx`. Its values come from the product list API (`GET /api/v1/products/`, `ProductListSerializer` in `products/serializers.py`).
+
+| Approved field | Product data field (API) | Implementation notes |
 |---|---|---|
 | Image | `image` | A temporary link to the product image stored at `products.image_path` (empty when no image is set). |
 | Product name | `name` | |
 | Category | `category` | The category name. |
-| Price | `price`, `currency` | Shown with its currency. USD is the only permitted currency (JN-143, JN-147). |
-| Available quantity | `availableQuantity`, `measurementUnit` | A whole number (JN-143, JN-147), followed by the measurement unit when one is set. |
+| Price | `price`, `currency` | USD is the only permitted currency (JN-143, JN-147). |
+| Available quantity | `availableQuantity`, `measurementUnit` | A whole number (JN-143, JN-147). |
 | Availability | `availability` | "Available" or "Unavailable", from `products.is_available`. The product list only returns available products, so compared products show "Available". |
-| Exporter | `exporterName` | The associated Exporter's company name. |
-| Exporter country | `exporterCountry` | |
+| Exporter | `exporterName` | The Exporter's company name. |
 
-The product `id` is also used to keep each column linked to the correct selected product, but it is not shown as a row. The product description is available in Product Details but is not shown in the comparison view.
-
-**Confirmation note:** These are the fields currently implemented in the comparison view and documented in JN-143 and JN-147. `JN-22_UI_Feature_Data_Requirements.md` still lists "the attributes shown" in Compare Products as an item needing confirmation. They should therefore be treated as the current implemented set until the Product Owner confirms them.
+- The product `id` keeps each column linked to the correct selected product. It is an internal identifier, not a displayed comparison field.
+- **Known difference from the approved scope:** the current comparison table on `main` still shows an "Exporter country" row (`exporterCountry`). Under the Product Owner decision this row should be removed from the comparison view. That is a frontend change, outside this documentation-only task, and should be tracked separately.
+- The `exporterCountry` API field is also used by the product list's country filter. The decision applies to the comparison view only, so the API field and the list filter are not affected.
 
 ### 3.3 Updated Comparison View
 
@@ -142,7 +159,7 @@ The following table maps the JN-74 documentation to the acceptance criteria of J
 |---|---|
 | An Importer can select multiple products for comparison. | Sections 2, 4, and 5 document multiple product selection. |
 | Products from different Exporters and categories can be compared. | Sections 2, 3, and 4 document comparison across different Exporters and categories. |
-| Agreed product information is displayed. | Section 3 documents the side-by-side display of agreed product information and its identified sources. |
+| Agreed product information is displayed. | Section 3 documents the side-by-side display of agreed product information. Section 3.2.1 lists the fields approved by the Product Owner, with Exporter country excluded. |
 | An Importer can remove products from comparison. | Sections 2, 3.3, 4, and 5 document product removal and the updated comparison view. |
 
 ## 7. Dependencies
@@ -161,7 +178,8 @@ These dependencies provide the product listing, product details, and associated 
 - This task does not include frontend implementation or backend development.
 - Products from different Exporters and categories must be supported, as required by the parent story.
 - The parent story does not specify the maximum number of products in one comparison.
-- The parent story does not list the exact fields included in “agreed product information”; therefore, unconfirmed fields are not defined as mandatory in this document.
+- The parent story does not list the exact fields included in “agreed product information”. The Product Owner has confirmed the MVP comparison fields listed in Section 3.2.1.
+- Exporter country is excluded from the product comparison by Product Owner decision.
 
 ## 9. Definition of Done
 

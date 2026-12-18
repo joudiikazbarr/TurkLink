@@ -397,7 +397,7 @@ class ConversationCreateSerializer(serializers.Serializer):
 
         if bool(product) == bool(exporter):
             raise serializers.ValidationError(
-                "Provide either product_id or exporter_id, not both."
+                "Provide exactly one of product_id or exporter_id."
             )
 
         return attrs

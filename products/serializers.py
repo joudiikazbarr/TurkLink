@@ -1,10 +1,18 @@
+import logging
+
 from rest_framework import serializers
 from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from supabase import create_client
 
-from .models import Category, Product, RFQ
+from django.core.exceptions import ImproperlyConfigured
+from rest_framework import serializers
+
+from .models import Category, Company, Product, RFQ
+from .storage import get_storage_bucket
+
+logger = logging.getLogger(__name__)
 
 
 class ProductCreateSerializer(serializers.Serializer):
@@ -145,89 +153,224 @@ class ProductListSerializer(serializers.ModelSerializer):
         return "Available" if obj.is_available else "Unavailable"
 
     def get_image(self, obj):
-        product_image = obj.productimage_set.order_by("id").first()
-
-        if not product_image:
+        if not obj.image_path:
             return None
 
-        supabase = create_client(
-            settings.SUPABASE_URL,
-            settings.SUPABASE_SECRET_KEY
-        )
+        # A missing image link must not break the whole response: the
+        # frontend shows a placeholder when "image" is null. The cause is
+        # logged so it shows up in the Render logs.
+        try:
+            bucket = get_storage_bucket()
+            response = bucket.create_signed_url(
+                obj.image_path,
+                3600
+            )
 
-        response = supabase.storage.from_("product-images").create_signed_url(
-            product_image.storage_path,
-            3600
-        )
+        except ImproperlyConfigured as error:
+            logger.error(
+                "Product %s image not loaded: %s",
+                obj.id,
+                error
+            )
+            return None
+
+        except Exception:
+            logger.exception(
+                "Product %s image not loaded: Supabase Storage could not "
+                "create a signed URL.",
+                obj.id
+            )
+            return None
 
         return response.get("signedURL") or response.get("signedUrl")
+
+
+class ExporterProfileSerializer(serializers.ModelSerializer):
+    """Profile of the exporter (company) that owns a product.
+
+    Field names follow the frontend's Exporter Profile page
+    (frontend/src/components/ExporterProfile.jsx). Every value is read
+    from an existing column; the schema is unchanged:
+
+    companyName     companies.company_name
+    country         companies.country
+    businessAddress companies.address
+    contactPerson   profiles.full_name
+    phone           profiles.phone_number
+    email           accounts_user.email
+    """
+
+    companyName = serializers.CharField(
+        source="company_name",
+        read_only=True
+    )
+
+    country = serializers.CharField(read_only=True)
+
+    businessAddress = serializers.CharField(
+        source="address",
+        read_only=True
+    )
+
+    contactPerson = serializers.CharField(
+        source="profile.full_name",
+        read_only=True
+    )
+
+    phone = serializers.CharField(
+        source="profile.phone_number",
+        read_only=True
+    )
+
+    email = serializers.EmailField(
+        source="profile.user.email",
+        read_only=True
+    )
+
+    class Meta:
+        model = Company
+        fields = [
+            "companyName",
+            "country",
+            "contactPerson",
+            "email",
+            "phone",
+            "businessAddress",
+        ]
 
 
 class ProductDetailSerializer(ProductListSerializer):
     description = serializers.CharField(read_only=True)
 
+    exporter = ExporterProfileSerializer(
+        source="company",
+        read_only=True
+    )
+
     class Meta(ProductListSerializer.Meta):
-        fields = ProductListSerializer.Meta.fields + ["description"]
+        fields = ProductListSerializer.Meta.fields + [
+            "description",
+            "exporter",
+        ]
 
 
-class RFQCreateSerializer(serializers.ModelSerializer):
+class ProductSearchSerializer(serializers.Serializer):
+    """Query parameters for searching and filtering the product list
+    (GET /api/v1/products/?search=...&scope=...), as in JN-39.
+
+    The scope values are the ones the frontend's "Search in" selector
+    already sends: Everything, Suppliers, and RFQs & products.
+    """
+
+    SCOPE_ALL = "all"
+    SCOPE_SUPPLIERS = "suppliers"
+    SCOPE_PRODUCTS = "rfqs"
+
+    search = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        default=""
+    )
+
+    scope = serializers.ChoiceField(
+        choices=[SCOPE_ALL, SCOPE_SUPPLIERS, SCOPE_PRODUCTS],
+        required=False,
+        default=SCOPE_ALL
+    )
+
+
+# Limits for an individual Price Request (POST /api/v1/price-requests/).
+# The message limit and the "zero or more" target price mirror the existing
+# Price Request form in the frontend (ProductDetails.jsx).
+PRICE_REQUEST_MESSAGE_MAX_LENGTH = 500
+# rfqs.quantity is a PostgreSQL integer column.
+PRICE_REQUEST_QUANTITY_MAX = 2147483647
+
+
+class PriceRequestCreateSerializer(serializers.ModelSerializer):
+    """Input and response for an Importer submitting one Price Request.
+
+    The Importer's company and the "pending" status are set by the view,
+    never by the client.
+    """
+
     product_id = serializers.PrimaryKeyRelatedField(
         source='product',
         queryset=Product.objects.filter(is_available=True)
     )
 
-    message = serializers.CharField(
-        source='description',
-        required=False,
-        allow_blank=True
+    quantity = serializers.IntegerField(
+        min_value=1,
+        max_value=PRICE_REQUEST_QUANTITY_MAX
     )
 
     target_price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
+        min_value=Decimal('0'),
         required=False,
         allow_null=True
     )
 
-    quantity = serializers.IntegerField(min_value=1)
+    message = serializers.CharField(
+        source='description',
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=PRICE_REQUEST_MESSAGE_MAX_LENGTH
+    )
 
     class Meta:
         model = RFQ
         fields = (
+            'id',
             'product_id',
             'quantity',
             'target_price',
             'message',
+            'status',
         )
+        read_only_fields = ('id', 'status')
 
 
 class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
-    """A price request received by an Exporter
-    (GET /api/v1/price-requests/received/, API_CONTRACTS.md 7.3).
+    """A Price Request as shown to the Exporter who owns the product
+    (GET /api/v1/price-requests/received/)."""
 
-    The fields follow JN-53 (Price Requests Data Requirements): the
-    request ID, creation date, status and quantity, and the product the
-    request is for. As agreed in JN-53 (3.2), the Importer's name and
-    company, the message and other additional details are not returned.
-    The names are the ones the frontend's mapPriceRequest
-    (frontend/src/services/priceRequestService.js) reads.
-    """
-
-    product_name = serializers.CharField(source="product.name", read_only=True)
+    product_id = serializers.IntegerField(source='product.id', read_only=True)
+    product_name = serializers.CharField(source='product.name', read_only=True)
     product_category = serializers.CharField(
-        source="product.category.name",
+        source='product.category.name',
         read_only=True
     )
-    requested_at = serializers.DateTimeField(source="created_at", read_only=True)
+    importer_name = serializers.SerializerMethodField()
+    importer_company = serializers.CharField(
+        source='buyer_company.company_name',
+        read_only=True
+    )
+    message = serializers.CharField(source='description', read_only=True)
+    requested_at = serializers.DateTimeField(source='created_at', read_only=True)
 
     class Meta:
         model = RFQ
         fields = (
-            "id",
-            "product_name",
-            "product_category",
-            "quantity",
-            "requested_at",
-            "status",
+            'id',
+            'product_id',
+            'product_name',
+            'product_category',
+            'importer_name',
+            'importer_company',
+            'quantity',
+            'target_price',
+            'message',
+            'requested_at',
+            'status',
         )
         read_only_fields = fields
+
+    def get_importer_name(self, obj):
+        try:
+            return obj.buyer_company.profile.full_name
+        except ObjectDoesNotExist:
+            return None

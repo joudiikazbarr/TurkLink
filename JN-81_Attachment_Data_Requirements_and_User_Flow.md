@@ -17,18 +17,18 @@ Chat, including attachments, is independent of the Price Request workflow. A Pri
 
 ## 2. Supported File Types
 
-The requirements confirm that **images and files** can be shared through chat. The exact supported file types are **not yet confirmed**. `JN-22` lists "Confirm attachment types/size limits" as an open verification item.
+The requirements confirm that **images and files** can be shared through chat.
 
-**Proposal (not an existing requirement):** the following file types were proposed in the first draft of this document and still need to be agreed with the team:
+**Product Owner decision (confirmed):** only the following file types are allowed:
 
 | File Type | Extensions |
 |---|---|
 | PDF | .pdf |
-| Images | .jpg, .jpeg, .png, .webp |
-| Excel | .xlsx, .xls |
-| Word | .docx |
+| Images | .jpg, .jpeg, .png |
 
-Maximum file size: to be confirmed with the Backend team.
+**Maximum file size:** 5 MB per file.
+
+All other formats are not allowed, including TXT, DOC, DOCX, XLS, XLSX and WebP. This answers the "Confirm attachment types/size limits" item in `JN-22`. The backend upload endpoint, when it is built, must enforce the same types and limit.
 
 ## 3. Attachment Metadata
 
@@ -87,10 +87,13 @@ Confirmed by the requirements:
 - The user can select an image or file and send it (`JN-22`, Chat Details Page).
 - Show sending/upload feedback (`JN-22`, Chat Details Page).
 
+Confirmed by the Product Owner decision in Section 2:
+
+- Only PDF, JPG, JPEG and PNG files can be selected.
+- Files above 5 MB are rejected.
+
 Proposals (not existing requirements):
 
-- Only the agreed file types can be selected.
-- Files above the agreed maximum size are rejected.
 - Display the selected file names and sizes before sending.
 - Allow the sender to remove a selected file before sending.
 - Display clear upload error and success messages.

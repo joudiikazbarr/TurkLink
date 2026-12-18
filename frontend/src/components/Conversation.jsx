@@ -3,6 +3,7 @@ import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Icon from './Icon.jsx'
 import {
+  ALLOWED_ATTACHMENTS_TEXT,
   DOCUMENT_ACCEPT,
   IMAGE_ACCEPT,
   formatAttachmentSize,
@@ -506,7 +507,7 @@ function Conversation({
             <input ref={imageInputRef} type="file" accept={IMAGE_ACCEPT} multiple hidden onChange={(event) => handleAttachments(event, 'image')} aria-label="Select images" />
           </div>
           <p className="conversation-page__attachment-note">
-            JPG, PNG, WebP, PDF, TXT, DOC, DOCX, XLS or XLSX; up to 5 MB per file.
+            {ALLOWED_ATTACHMENTS_TEXT}
             Attachments are previews only and will not be sent or saved.
           </p>
           {attachmentErrors.length > 0 && (

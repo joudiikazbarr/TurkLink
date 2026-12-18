@@ -1,19 +1,25 @@
 import { useEffect, useState } from 'react'
-import { listReceivedPriceRequests } from '../services/priceRequestService.js'
+import { getReceivedPriceRequests } from '../services/priceRequestService.js'
 import PriceRequestDetails from './PriceRequestDetails.jsx'
 import ReceivedPriceRequestsList from './ReceivedPriceRequestsList.jsx'
 import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Spinner from './ui/Spinner.jsx'
+import { getReceivedRequestsViewState } from './receivedRequestsViewState.js'
 import './ReceivedPriceRequestsPage.css'
 
-const defaultPriceRequestService = { listReceivedPriceRequests }
+const defaultPriceRequestService = { getReceivedPriceRequests }
 
 /**
  * @param {{
  *   service?: {
- *     listReceivedPriceRequests: () => Promise<import('../types/priceRequest.js').ReceivedPriceRequest[]>
+ *     getReceivedPriceRequests: (options?: { status?: string, page?: number }) => Promise<{
+ *       requests: import('../types/priceRequest.js').ReceivedPriceRequest[],
+ *       count: number,
+ *       next: string|null,
+ *       previous: string|null
+ *     }>
  *   }
  * }} props
  */
@@ -23,6 +29,11 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const [status, setStatus] = useState('')
+  const [page, setPage] = useState(1)
+  const [count, setCount] = useState(0)
+  const [nextPage, setNextPage] = useState(null)
+  const [previousPage, setPreviousPage] = useState(null)
 
   function reloadRequests() {
     setIsLoading(true)
@@ -33,11 +44,15 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
   useEffect(() => {
     let cancelled = false
 
-    service.listReceivedPriceRequests()
-      .then((receivedRequests) => {
+    service.getReceivedPriceRequests({ status, page })
+      .then((result) => {
         if (cancelled) return
 
+        const receivedRequests = result.requests ?? result
         setRequests(receivedRequests)
+        setCount(result.count ?? receivedRequests.length)
+        setNextPage(result.next ?? null)
+        setPreviousPage(result.previous ?? null)
         setSelectedRequestId((currentId) => (
           receivedRequests.some((request) => request.id === currentId)
             ? currentId
@@ -58,11 +73,16 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
     return () => {
       cancelled = true
     }
-  }, [loadAttempt, service])
+  }, [loadAttempt, page, status, service])
 
   const selectedRequest = requests.find(
     (request) => request.id === selectedRequestId
   )
+  const viewState = getReceivedRequestsViewState({
+    isLoading,
+    errorMessage,
+    requests,
+  })
 
   return (
     <section className="received-requests-page" aria-labelledby="received-requests-title">
@@ -82,11 +102,28 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
         </Button>
       </header>
 
-      {isLoading ? (
+      <div className="received-requests-page__filters">
+        <label htmlFor="received-request-status">Status</label>
+        <select
+          id="received-request-status"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value)
+            setPage(1)
+          }}
+        >
+          <option value="">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="responded">Responded</option>
+          <option value="closed">Closed</option>
+        </select>
+      </div>
+
+      {viewState === 'loading' ? (
         <Card className="received-requests-page__state" aria-live="polite">
           <Spinner label="Loading received price requests" />
         </Card>
-      ) : errorMessage ? (
+      ) : viewState === 'error' ? (
         <Card className="received-requests-page__state received-requests-page__state--error">
           <Alert variant="error">{errorMessage}</Alert>
           <Button
@@ -97,7 +134,7 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
             Try again
           </Button>
         </Card>
-      ) : requests.length === 0 ? (
+      ) : viewState === 'empty' ? (
         <Card className="received-requests-page__state received-requests-page__state--empty">
           <span className="received-requests-page__empty-icon" aria-hidden="true">↗</span>
           <h2>No requests yet</h2>
@@ -119,6 +156,29 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
                 onClose={() => setSelectedRequestId(null)}
               />
             </Card>
+          )}
+          {(previousPage || nextPage) && (
+            <div className="received-requests-page__pagination" aria-label="Pagination">
+              <Button
+                type="button"
+                variant="outline"
+                size="small"
+                disabled={!previousPage || isLoading}
+                onClick={() => setPage((currentPage) => Math.max(1, currentPage - 1))}
+              >
+                Previous
+              </Button>
+              <span>Page {page}{count ? ` · ${count} requests` : ''}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="small"
+                disabled={!nextPage || isLoading}
+                onClick={() => setPage((currentPage) => currentPage + 1)}
+              >
+                Next
+              </Button>
+            </div>
           )}
         </div>
       )}

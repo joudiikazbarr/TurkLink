@@ -1,5 +1,4 @@
 import { getCsrfToken } from './authService.js'
-import { receivedPriceRequestFixtures } from '../data/receivedPriceRequests.js'
 
 export class PriceRequestApiError extends Error {
   constructor(message, status) {
@@ -52,15 +51,11 @@ export async function submitPriceRequest({ product_id, quantity, target_price, m
     let message = 'The price request could not be submitted. Please try again.'
     if (typeof data?.detail === 'string' && data.detail.trim()) {
       const isAuthenticationError = response.status === 401
-
         || (response.status === 403 && data.detail === 'Authentication credentials were not provided.')
 
       message = isAuthenticationError
-
         ? 'Your session has expired. Please sign in again.'
-
         : data.detail
-
     } else if (response.status === 400) {
       const fieldErrors = data && typeof data === 'object'
         ? Object.entries(data).flatMap(([field, value]) => {
@@ -82,48 +77,74 @@ export async function submitPriceRequest({ product_id, quantity, target_price, m
   return data
 }
 
-/**
- * @typedef {import('../types/priceRequest.js').ReceivedPriceRequest} ReceivedPriceRequest
- */
+export async function getReceivedPriceRequests({ status = '', page = 1 } = {}) {
+  const params = new URLSearchParams()
+  if (status) params.set('status', status)
+  if (page) params.set('page', String(page))
 
-/**
- * Lists received requests using the temporary frontend fixture adapter.
- * TODO: Replace this adapter with the agreed authenticated backend endpoint
- * and map its response to the ReceivedPriceRequest view model. The endpoint
- * and response shape are not yet defined by the backend implementation.
- *
- * @returns {Promise<ReceivedPriceRequest[]>}
- */
-export async function listReceivedPriceRequests() {
-  // Simulate network latency so the loading state is visible in the prototype.
-  await new Promise((resolve) => window.setTimeout(resolve, 300))
-  return receivedPriceRequestFixtures.map((request) => ({ ...request }))
-}
+  const query = params.toString()
+  const url = `/api/v1/price-requests/received/${query ? `?${query}` : ''}`
 
-/**
- * Maps the anticipated backend snake_case fields to the frontend view model.
- * The API call is not enabled; confirm the response contract with Backend
- * before using this mapper with live data.
- *
- * @param {Object} request
- * @returns {ReceivedPriceRequest}
- */
-export function mapPriceRequest(request) {
+  let response
+  let data
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    })
+    data = await response.json().catch(() => null)
+  } catch {
+    throw new PriceRequestApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+
+  if (!response.ok) {
+    let message = 'Could not load received price requests. Please try again.'
+    if (response.status === 401) {
+      message = 'Your session has expired. Please sign in again.'
+    } else if (response.status === 403) {
+      message = 'You do not have permission to view received price requests.'
+    } else if (typeof data?.detail === 'string' && data.detail.trim()) {
+      message = data.detail
+    }
+    throw new PriceRequestApiError(message, response.status)
+  }
+
+  const isPaginated = data && !Array.isArray(data) && Array.isArray(data.results)
+  const items = isPaginated ? data.results : (Array.isArray(data) ? data : [])
+
   return {
-    id: request.id,
-    productName: request.product_name,
-    productCategory: request.product_category,
-    importerName: request.importer_name,
-    importerCompany: request.importer_company,
-    quantity: request.quantity,
-    requestedAt: request.requested_at,
-    targetPrice: request.target_price,
-    message: request.message,
-    status: request.status,
+    requests: items.map(mapPriceRequest),
+    count: isPaginated ? (data.count ?? items.length) : items.length,
+    next: isPaginated ? data.next : null,
+    previous: isPaginated ? data.previous : null,
   }
 }
 
-// TODO: Connect the real GET /api/v1/price-requests/received/ call here once
-// Backend confirms the endpoint and response fields. Keep credentials included
-// and map each response record with mapPriceRequest; do not replace the mock
-// adapter before that contract is agreed.
+export async function listReceivedPriceRequests(options) {
+  const result = await getReceivedPriceRequests(options)
+  return result.requests
+}
+
+export function mapPriceRequest(request) {
+  const product = request.product ?? {}
+  const importer = request.importer ?? {}
+
+  return {
+    id: request.id,
+    productName: product.name ?? request.productName ?? request.product_name ?? '',
+    productCategory: product.category ?? request.productCategory ?? request.product_category ?? null,
+    productImage: product.image ?? product.image_path ?? request.product_image ?? null,
+    importerName: importer.contact_person ?? request.importerName ?? request.importer_name ?? '',
+    importerCompany: importer.company_name ?? request.importerCompany ?? request.importer_company ?? '',
+    importerEmail: importer.email ?? request.importerEmail ?? request.importer_email ?? '',
+    quantity: request.quantity,
+    requestedAt: request.created_at ?? request.requestedAt ?? request.requested_at ?? null,
+    targetPrice: request.target_price ?? request.targetPrice ?? null,
+    message: request.message ?? '',
+    status: request.status ?? '',
+  }
+}

@@ -7,8 +7,10 @@
  * @property {string} id
  * @property {string} productName
  * @property {string=} productCategory
+ * @property {string|null=} productImage
  * @property {string} importerName
  * @property {string=} importerCompany
+ * @property {string=} importerEmail
  * @property {string} quantity
  * @property {string=} requestedAt
  * @property {string=} targetPrice

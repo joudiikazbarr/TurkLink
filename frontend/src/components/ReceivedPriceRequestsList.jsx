@@ -1,4 +1,5 @@
 import Button from './ui/Button.jsx'
+import ProductImage from './ProductImage.jsx'
 
 /**
  * @param {{
@@ -35,6 +36,11 @@ function ReceivedPriceRequestsList({ requests, selectedRequestId, onSelect }) {
               >
                 <td>
                   <div className="received-requests-list__product">
+                    <ProductImage
+                      src={request.productImage}
+                      alt={request.productName}
+                      className="received-requests-list__thumbnail"
+                    />
                     <strong>{request.productName}</strong>
                     {request.productCategory && <span>{request.productCategory}</span>}
                     <small>{request.id}</small>
@@ -47,7 +53,16 @@ function ReceivedPriceRequestsList({ requests, selectedRequestId, onSelect }) {
                   </div>
                 </td>
                 <td>{request.quantity}</td>
-                <td>{formatRequestDate(request.requestedAt)}</td>
+                <td>
+                  <div className="received-requests-list__date-status">
+                    <span>{formatRequestDate(request.requestedAt)}</span>
+                    {request.status && (
+                      <span className={`received-requests-list__status received-requests-list__status--${request.status.toLowerCase()}`}>
+                        {request.status}
+                      </span>
+                    )}
+                  </div>
+                </td>
                 <td>
                   <Button
                     type="button"

@@ -51,7 +51,7 @@ function Sidebar({ role, currentPage, onNavigate }) {
       item.group === title
       && (role === 'Exporter'
         ? item.label !== 'Products'
-        : item.label !== 'My Products')
+        : item.label !== 'My Products' && item.label !== 'My RFQs')
     )),
   }))
 

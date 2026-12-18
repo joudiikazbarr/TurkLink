@@ -1,4 +1,5 @@
 import Button from './ui/Button.jsx'
+import ProductImage from './ProductImage.jsx'
 
 /** @param {{request: import('../types/priceRequest.js').ReceivedPriceRequest, onClose: () => void}} props */
 function PriceRequestDetails({ request, onClose }) {
@@ -22,6 +23,12 @@ function PriceRequestDetails({ request, onClose }) {
 
       <p className="price-request-details__id">{request.id}</p>
 
+      <ProductImage
+        src={request.productImage}
+        alt={request.productName}
+        className="price-request-details__image"
+      />
+
       <dl className="price-request-details__fields">
         <div>
           <dt>Importer</dt>
@@ -31,6 +38,12 @@ function PriceRequestDetails({ request, onClose }) {
           <div>
             <dt>Company</dt>
             <dd>{request.importerCompany}</dd>
+          </div>
+        )}
+        {request.importerEmail && (
+          <div>
+            <dt>Email</dt>
+            <dd>{request.importerEmail}</dd>
           </div>
         )}
         {request.productCategory && (

@@ -61,7 +61,26 @@ The relevant information should therefore be taken from:
 - **Browse Available Products:** Product listing information.
 - **View Product Details and Exporter Profile:** Product details and associated Exporter information.
 
-The exact fields displayed must follow the product information available and agreed in the project interface. This document does not assume unconfirmed fields such as price, currency, quantity, or Exporter country as mandatory comparison fields.
+The exact fields displayed must follow the product information available and agreed in the project interface.
+
+### 3.2.1 Product Fields Available for Comparison
+
+The current comparison view on the `main` branch (`frontend/src/components/Products.jsx`, the "Compare Products" table) displays the following rows for each selected product. The values come from the product list API (`GET /api/v1/products/`, `ProductListSerializer` in `products/serializers.py`).
+
+| Comparison row | Product data field (API) | Notes |
+|---|---|---|
+| Image | `image` | A temporary link to the product image stored at `products.image_path` (empty when no image is set). |
+| Product name | `name` | |
+| Category | `category` | The category name. |
+| Price | `price`, `currency` | Shown with its currency. USD is the only permitted currency (JN-143, JN-147). |
+| Available quantity | `availableQuantity`, `measurementUnit` | A whole number (JN-143, JN-147), followed by the measurement unit when one is set. |
+| Availability | `availability` | "Available" or "Unavailable", from `products.is_available`. The product list only returns available products, so compared products show "Available". |
+| Exporter | `exporterName` | The associated Exporter's company name. |
+| Exporter country | `exporterCountry` | |
+
+The product `id` is also used to keep each column linked to the correct selected product, but it is not shown as a row. The product description is available in Product Details but is not shown in the comparison view.
+
+**Confirmation note:** These are the fields currently implemented in the comparison view and documented in JN-143 and JN-147. `JN-22_UI_Feature_Data_Requirements.md` still lists "the attributes shown" in Compare Products as an item needing confirmation. They should therefore be treated as the current implemented set until the Product Owner confirms them.
 
 ### 3.3 Updated Comparison View
 

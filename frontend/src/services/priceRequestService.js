@@ -32,7 +32,6 @@ export function mapPriceRequest(request) {
     productName: request.product_name,
     productCategory: request.product_category,
     importerName: request.importer_name,
-    importerCompany: request.importer_company,
     quantity: request.quantity,
     requestedAt: request.requested_at,
     targetPrice: request.target_price,

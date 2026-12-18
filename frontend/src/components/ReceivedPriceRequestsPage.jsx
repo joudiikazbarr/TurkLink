@@ -6,7 +6,11 @@ import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Spinner from './ui/Spinner.jsx'
-import { getReceivedRequestsViewState } from './receivedRequestsViewState.js'
+import {
+  RECEIVED_REQUEST_STATUSES,
+  filterRequestsByStatus,
+  getReceivedRequestsViewState,
+} from './receivedRequestsViewState.js'
 import './ReceivedPriceRequestsPage.css'
 
 const defaultPriceRequestService = { getReceivedPriceRequests }
@@ -14,11 +18,8 @@ const defaultPriceRequestService = { getReceivedPriceRequests }
 /**
  * @param {{
  *   service?: {
- *     getReceivedPriceRequests: (options?: { status?: string, page?: number }) => Promise<{
- *       requests: import('../types/priceRequest.js').ReceivedPriceRequest[],
- *       count: number,
- *       next: string|null,
- *       previous: string|null
+ *     getReceivedPriceRequests: () => Promise<{
+ *       requests: import('../types/priceRequest.js').ReceivedPriceRequest[]
  *     }>
  *   }
  * }} props
@@ -30,10 +31,6 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
   const [errorMessage, setErrorMessage] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [status, setStatus] = useState('')
-  const [page, setPage] = useState(1)
-  const [count, setCount] = useState(0)
-  const [nextPage, setNextPage] = useState(null)
-  const [previousPage, setPreviousPage] = useState(null)
 
   function reloadRequests() {
     setIsLoading(true)
@@ -44,15 +41,12 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
   useEffect(() => {
     let cancelled = false
 
-    service.getReceivedPriceRequests({ status, page })
+    service.getReceivedPriceRequests()
       .then((result) => {
         if (cancelled) return
 
         const receivedRequests = result.requests ?? result
         setRequests(receivedRequests)
-        setCount(result.count ?? receivedRequests.length)
-        setNextPage(result.next ?? null)
-        setPreviousPage(result.previous ?? null)
         setSelectedRequestId((currentId) => (
           receivedRequests.some((request) => request.id === currentId)
             ? currentId
@@ -73,16 +67,22 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
     return () => {
       cancelled = true
     }
-  }, [loadAttempt, page, status, service])
+  }, [loadAttempt, service])
 
-  const selectedRequest = requests.find(
+  const visibleRequests = filterRequestsByStatus(requests, status)
+  const selectedRequest = visibleRequests.find(
     (request) => request.id === selectedRequestId
   )
   const viewState = getReceivedRequestsViewState({
     isLoading,
     errorMessage,
-    requests,
+    requests: visibleRequests,
   })
+
+  function changeStatus(nextStatus) {
+    setStatus(nextStatus)
+    setSelectedRequestId(filterRequestsByStatus(requests, nextStatus)[0]?.id ?? null)
+  }
 
   return (
     <section className="received-requests-page" aria-labelledby="received-requests-title">
@@ -107,15 +107,12 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
         <select
           id="received-request-status"
           value={status}
-          onChange={(event) => {
-            setStatus(event.target.value)
-            setPage(1)
-          }}
+          onChange={(event) => changeStatus(event.target.value)}
         >
           <option value="">All statuses</option>
-          <option value="pending">Pending</option>
-          <option value="responded">Responded</option>
-          <option value="closed">Closed</option>
+          {RECEIVED_REQUEST_STATUSES.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
         </select>
       </div>
 
@@ -137,14 +134,23 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
       ) : viewState === 'empty' ? (
         <Card className="received-requests-page__state received-requests-page__state--empty">
           <span className="received-requests-page__empty-icon" aria-hidden="true">↗</span>
-          <h2>No requests yet</h2>
-          <p>New price requests for your products will appear here.</p>
+          {status ? (
+            <>
+              <h2>No requests with this status</h2>
+              <p>Choose another status to see more requests.</p>
+            </>
+          ) : (
+            <>
+              <h2>No requests yet</h2>
+              <p>New price requests for your products will appear here.</p>
+            </>
+          )}
         </Card>
       ) : (
         <div className="received-requests-page__content">
           <Card className="received-requests-page__list-card" padding="none">
             <ReceivedPriceRequestsList
-              requests={requests}
+              requests={visibleRequests}
               selectedRequestId={selectedRequestId}
               onSelect={setSelectedRequestId}
             />
@@ -156,29 +162,6 @@ function ReceivedPriceRequestsPage({ service = defaultPriceRequestService }) {
                 onClose={() => setSelectedRequestId(null)}
               />
             </Card>
-          )}
-          {(previousPage || nextPage) && (
-            <div className="received-requests-page__pagination" aria-label="Pagination">
-              <Button
-                type="button"
-                variant="outline"
-                size="small"
-                disabled={!previousPage || isLoading}
-                onClick={() => setPage((currentPage) => Math.max(1, currentPage - 1))}
-              >
-                Previous
-              </Button>
-              <span>Page {page}{count ? ` · ${count} requests` : ''}</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="small"
-                disabled={!nextPage || isLoading}
-                onClick={() => setPage((currentPage) => currentPage + 1)}
-              >
-                Next
-              </Button>
-            </div>
           )}
         </div>
       )}

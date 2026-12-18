@@ -9,7 +9,7 @@ from supabase import create_client
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import serializers
 
-from .models import Category, Company, Product
+from .models import Category, Company, Product, RFQ
 from .storage import get_storage_bucket
 
 logger = logging.getLogger(__name__)
@@ -278,3 +278,96 @@ class ProductSearchSerializer(serializers.Serializer):
         required=False,
         default=SCOPE_ALL
     )
+
+
+# Limits for an individual Price Request (POST /api/v1/price-requests/).
+# The message limit and the "zero or more" target price mirror the existing
+# Price Request form in the frontend (ProductDetails.jsx).
+PRICE_REQUEST_MESSAGE_MAX_LENGTH = 500
+# rfqs.quantity is a PostgreSQL integer column.
+PRICE_REQUEST_QUANTITY_MAX = 2147483647
+
+
+class PriceRequestCreateSerializer(serializers.ModelSerializer):
+    """Input and response for an Importer submitting one Price Request.
+
+    The Importer's company and the "pending" status are set by the view,
+    never by the client.
+    """
+
+    product_id = serializers.PrimaryKeyRelatedField(
+        source='product',
+        queryset=Product.objects.filter(is_available=True)
+    )
+
+    quantity = serializers.IntegerField(
+        min_value=1,
+        max_value=PRICE_REQUEST_QUANTITY_MAX
+    )
+
+    target_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0'),
+        required=False,
+        allow_null=True
+    )
+
+    message = serializers.CharField(
+        source='description',
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=PRICE_REQUEST_MESSAGE_MAX_LENGTH
+    )
+
+    class Meta:
+        model = RFQ
+        fields = (
+            'id',
+            'product_id',
+            'quantity',
+            'target_price',
+            'message',
+            'status',
+        )
+        read_only_fields = ('id', 'status')
+
+
+class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
+    """A Price Request as shown to the Exporter who owns the product
+    (GET /api/v1/price-requests/received/)."""
+
+    product_id = serializers.IntegerField(source='product.id', read_only=True)
+    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_category = serializers.CharField(
+        source='product.category.name',
+        read_only=True
+    )
+    # Product Owner decision (JN-51): show the Importer's name, but not
+    # their company details, which are outside the MVP scope.
+    importer_name = serializers.SerializerMethodField()
+    message = serializers.CharField(source='description', read_only=True)
+    requested_at = serializers.DateTimeField(source='created_at', read_only=True)
+
+    class Meta:
+        model = RFQ
+        fields = (
+            'id',
+            'product_id',
+            'product_name',
+            'product_category',
+            'importer_name',
+            'quantity',
+            'target_price',
+            'message',
+            'requested_at',
+            'status',
+        )
+        read_only_fields = fields
+
+    def get_importer_name(self, obj):
+        try:
+            return obj.buyer_company.profile.full_name
+        except ObjectDoesNotExist:
+            return None

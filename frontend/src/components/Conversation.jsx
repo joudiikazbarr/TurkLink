@@ -41,8 +41,6 @@ function Conversation({
   productName,
   onBack,
 }) {
-  const [messageDraft, setMessageDraft] = useState('')
-  const [messages, setMessages] = useState([])
   const [attachments, setAttachments] = useState([])
   const [attachmentErrors, setAttachmentErrors] = useState([])
   const imageInputRef = useRef(null)
@@ -53,6 +51,21 @@ function Conversation({
   const currentImporter = (
     typeof importerName === 'string' ? importerName.trim() : ''
   ) || 'Demo Importer'
+  const threadRef = useRef(null)
+  const [messageDraft, setMessageDraft] = useState('')
+  const [messages, setMessages] = useState([
+    {
+      id: 0,
+      sender: 'receiver',
+      text: 'Hello! Thanks for reaching out. How can we help?',
+    },
+  ])
+
+  useEffect(() => {
+    if (threadRef.current) {
+      threadRef.current.scrollTop = threadRef.current.scrollHeight
+    }
+  }, [messages])
 
   useEffect(() => {
     const urls = previewUrls.current
@@ -100,7 +113,7 @@ function Conversation({
 
     setMessages((currentMessages) => [
       ...currentMessages,
-      { id: currentMessages.length, text },
+      { id: currentMessages.length, sender: 'sender', text },
     ])
     setMessageDraft('')
   }
@@ -215,8 +228,11 @@ function Conversation({
         .conversation-page__thread {
           display: flex;
           min-height: 240px;
+          max-height: min(55vh, 480px);
           flex-direction: column;
           gap: 10px;
+          overflow-y: auto;
+          overscroll-behavior: contain;
         }
         .conversation-page__empty {
           display: grid;
@@ -229,11 +245,7 @@ function Conversation({
         }
         .conversation-page__message {
           max-width: min(80%, 560px);
-          align-self: flex-end;
           padding: 11px 14px;
-          border-radius: 12px 12px 2px 12px;
-          background: #c6283d;
-          color: #fff;
           font-size: 13px;
           line-height: 1.5;
           overflow-wrap: anywhere;
@@ -242,9 +254,27 @@ function Conversation({
         .conversation-page__message-author {
           display: block;
           margin-bottom: 4px;
-          color: rgba(255, 255, 255, .8);
           font-size: 10px;
           font-weight: 700;
+        }
+        .conversation-page__message--sender {
+          align-self: flex-end;
+          border-radius: 12px 12px 2px 12px;
+          background: #c6283d;
+          color: #fff;
+        }
+        .conversation-page__message--sender .conversation-page__message-author {
+          color: rgba(255, 255, 255, .8);
+        }
+        .conversation-page__message--receiver {
+          align-self: flex-start;
+          border: 1px solid #eaecf0;
+          border-radius: 12px 12px 12px 2px;
+          background: #f2f4f7;
+          color: #344054;
+        }
+        .conversation-page__message--receiver .conversation-page__message-author {
+          color: #667085;
         }
         .conversation-page__composer {
           display: grid;
@@ -363,6 +393,7 @@ function Conversation({
           .conversation-page__composer { padding: 17px; }
           .conversation-page__title { font-size: 22px; }
           .conversation-page__participant-list { grid-template-columns: 1fr; }
+          .conversation-page__thread { min-height: 220px; max-height: 55vh; }
           .conversation-page__composer-row { align-items: stretch; flex-direction: column; }
           .conversation-page__composer-row .ui-button { width: 100%; }
         }
@@ -426,7 +457,7 @@ function Conversation({
         </Card>
 
         <p className="conversation-page__demo-note" role="status">
-          Demo only: messages are shown on this page and are not delivered or saved.
+          Demo only: sample and sent messages stay local; nothing is delivered or saved.
         </p>
 
         <Card
@@ -435,6 +466,8 @@ function Conversation({
           padding="none"
           aria-label="Conversation messages"
           aria-live="polite"
+          ref={threadRef}
+          tabIndex={0}
         >
           {messages.length === 0 ? (
             <p className="conversation-page__empty">
@@ -442,9 +475,12 @@ function Conversation({
             </p>
           ) : (
             messages.map((message) => (
-              <div className="conversation-page__message" key={message.id}>
+              <div
+                className={`conversation-page__message conversation-page__message--${message.sender}`}
+                key={message.id}
+              >
                 <span className="conversation-page__message-author">
-                  {currentImporter}
+                  {message.sender === 'receiver' ? companyName : currentImporter}
                 </span>
                 {message.text}
               </div>

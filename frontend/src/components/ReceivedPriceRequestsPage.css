@@ -49,16 +49,6 @@
   padding: 0 10px;
 }
 
-.received-requests-page__pagination {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  color: var(--requests-muted);
-  font-size: 12px;
-}
-
 .received-requests-page__eyebrow,
 .price-request-details__eyebrow {
   margin: 0 0 6px;
@@ -331,27 +321,6 @@
   background: #fffaeb;
   color: #946200;
   font-size: 10px;
-}
-
-.price-request-details__message {
-  margin-top: 18px;
-}
-
-.price-request-details__message h3 {
-  margin: 0 0 8px;
-  font-size: 12px;
-}
-
-.price-request-details__message p {
-  margin: 0;
-  padding: 12px;
-  border-radius: 8px;
-  background: #f8f9fb;
-  color: #475467;
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .visually-hidden {

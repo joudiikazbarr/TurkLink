@@ -1,4 +1,7 @@
-from django.db import transaction, connection
+import logging
+
+from django.db import connection, transaction
+from django.db.models import Q
 from django.core.exceptions import ObjectDoesNotExist
 
 from rest_framework import status
@@ -7,15 +10,18 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Product, ProductImage, RFQ
+from .models import Product, RFQ
 from .serializers import (
     ProductCreateSerializer,
     ProductUpdateSerializer,
     ProductListSerializer,
     ProductDetailSerializer,
+    ProductSearchSerializer,
     RFQCreateSerializer
 )
 from .storage import upload_product_image, delete_product_image
+
+logger = logging.getLogger(__name__)
 
 
 class ProductCreateView(APIView):
@@ -60,17 +66,25 @@ class ProductCreateView(APIView):
                     data["image"]
                 )
 
-                ProductImage.objects.create(
-                    product=product,
-                    storage_path=uploaded_image_path
-                )
+                product.image_path = uploaded_image_path
+                product.save(update_fields=["image_path"])
 
         except Exception:
+            # The database changes are rolled back by transaction.atomic().
+            # Log the cause (user id only, no request data) for the Render logs.
+            logger.exception(
+                "Product creation failed for user %s.",
+                request.user.pk
+            )
+
             if uploaded_image_path:
                 try:
                     delete_product_image(uploaded_image_path)
                 except Exception:
-                    pass
+                    logger.exception(
+                        "Could not delete the uploaded image of a failed "
+                        "product creation; it may be left in Supabase Storage."
+                    )
 
             return Response(
                 {"detail": "Product creation failed. Please try again."},
@@ -97,6 +111,28 @@ class ProductCreateView(APIView):
         )
 
 
+def filter_products(products, search, scope):
+    """Keep the products matching the search text in the given scope.
+
+    Matching is case-insensitive and partial ("cot" finds "Cotton").
+    A blank search keeps every product. Characters such as % and _ are
+    matched literally.
+    """
+    if not search:
+        return products
+
+    product_name = Q(name__icontains=search)
+    supplier_name = Q(company__company_name__icontains=search)
+
+    if scope == ProductSearchSerializer.SCOPE_SUPPLIERS:
+        return products.filter(supplier_name)
+
+    if scope == ProductSearchSerializer.SCOPE_PRODUCTS:
+        return products.filter(product_name)
+
+    return products.filter(product_name | supplier_name)
+
+
 class ProductListView(ProductCreateView):
 
     def get(self, request):
@@ -107,6 +143,14 @@ class ProductListView(ProductCreateView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        search_params = ProductSearchSerializer(data=request.query_params)
+
+        if not search_params.is_valid():
+            return Response(
+                search_params.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         products = Product.objects.filter(
             is_available=True
         ).select_related(
@@ -115,6 +159,12 @@ class ProductListView(ProductCreateView):
             "exporter__profile",
             "exporter__profile__company"
         ).order_by("id")
+
+        products = filter_products(
+            products,
+            search_params.validated_data["search"],
+            search_params.validated_data["scope"]
+        )
 
         serializer = ProductListSerializer(
             products,
@@ -171,6 +221,8 @@ class ProductDetailView(APIView):
             )
 
         try:
+            # One query for the product, its category and the exporter's
+            # company, profile and user (shown in the exporter profile).
             product = Product.objects.select_related(
                 "category",
                 "exporter",
@@ -240,17 +292,8 @@ class ProductDetailView(APIView):
                 if "image" in data:
                     new_image_path = upload_product_image(data["image"])
 
-                    old_image = product.productimage_set.order_by("id").first()
-
-                    if old_image:
-                        old_image_path = old_image.storage_path
-                        old_image.storage_path = new_image_path
-                        old_image.save(update_fields=["storage_path"])
-                    else:
-                        ProductImage.objects.create(
-                            product=product,
-                            storage_path=new_image_path
-                        )
+                    old_image_path = product.image_path
+                    product.image_path = new_image_path
 
                 for field in [
                     "name",
@@ -348,12 +391,7 @@ class ProductDetailView(APIView):
                     status=status.HTTP_200_OK
                 )
 
-            image_paths = list(
-                product.productimage_set.values_list(
-                    "storage_path",
-                    flat=True
-                )
-            )
+            image_paths = [product.image_path] if product.image_path else []
 
             with transaction.atomic():
                 product.delete()
@@ -374,7 +412,6 @@ class ProductDetailView(APIView):
                 {"detail": "Product deletion failed. Please try again."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
-
 
 class RFQCreateView(APIView):
     permission_classes = [IsAuthenticated]
@@ -437,3 +474,4 @@ class RFQCreateView(APIView):
             serializer.data,
             status=status.HTTP_200_OK
         )
+

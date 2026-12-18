@@ -4,12 +4,22 @@ import Card from './ui/Card.jsx'
 import Conversation from './Conversation.jsx'
 import ExporterProfile from './ExporterProfile.jsx'
 import Input from './ui/Input.jsx'
+import ProductImage from './ProductImage.jsx'
+
+const PRICE_REQUEST_MESSAGE_MAX_LENGTH = 500
 
 function ProductDetails({ product, userName, onBack }) {
   const [showExporterProfile, setShowExporterProfile] = useState(false)
   const [showConversation, setShowConversation] = useState(false)
   const [showPriceRequestForm, setShowPriceRequestForm] = useState(false)
   const [priceRequestSubmitted, setPriceRequestSubmitted] = useState(false)
+  const [priceRequestValues, setPriceRequestValues] = useState({
+    quantity: '',
+    targetPrice: '',
+    message: '',
+  })
+  const [priceRequestErrors, setPriceRequestErrors] = useState({})
+  const [submittedPriceRequest, setSubmittedPriceRequest] = useState(null)
   const formattedPrice = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: product.currency,
@@ -18,11 +28,67 @@ function ProductDetails({ product, userName, onBack }) {
 
   function handlePriceRequestSubmit(event) {
     event.preventDefault()
+
+    const errors = {}
+    const quantity = Number(priceRequestValues.quantity)
+    const targetPrice = priceRequestValues.targetPrice.trim()
+    const message = priceRequestValues.message.trim()
+
+    if (!priceRequestValues.quantity.trim()) {
+      errors.quantity = 'Enter a quantity greater than zero.'
+    } else if (!Number.isFinite(quantity) || quantity <= 0) {
+      errors.quantity = 'Enter a valid quantity greater than zero.'
+    }
+
+    if (
+      targetPrice !== ''
+      && (!Number.isFinite(Number(targetPrice)) || Number(targetPrice) < 0)
+    ) {
+      errors.targetPrice = 'Enter a target price of zero or more, or leave it blank.'
+    }
+
+    if (priceRequestValues.message.length > PRICE_REQUEST_MESSAGE_MAX_LENGTH) {
+      errors.message = `Message must be ${PRICE_REQUEST_MESSAGE_MAX_LENGTH} characters or fewer.`
+    }
+
+    setPriceRequestErrors(errors)
+    if (Object.keys(errors).length > 0) return
+
+    setSubmittedPriceRequest({
+      productName: product.name,
+      exporterName,
+      quantity: priceRequestValues.quantity.trim(),
+      targetPrice,
+      message,
+    })
     setPriceRequestSubmitted(true)
+  }
+
+  function handlePriceRequestChange(event) {
+    const { name, value } = event.target
+    setPriceRequestValues((currentValues) => ({
+      ...currentValues,
+      [name]: value,
+    }))
+    setPriceRequestErrors((currentErrors) => ({
+      ...currentErrors,
+      [name]: '',
+    }))
+  }
+
+  function closePriceRequestForm() {
+    setShowPriceRequestForm(false)
+    setPriceRequestSubmitted(false)
+    setPriceRequestValues({ quantity: '', targetPrice: '', message: '' })
+    setPriceRequestErrors({})
+    setSubmittedPriceRequest(null)
   }
 
   function openPriceRequestForm() {
     setPriceRequestSubmitted(false)
+    setPriceRequestValues({ quantity: '', targetPrice: '', message: '' })
+    setPriceRequestErrors({})
+    setSubmittedPriceRequest(null)
     setShowPriceRequestForm(true)
   }
 
@@ -207,6 +273,10 @@ function ProductDetails({ product, userName, onBack }) {
         .product-details-page__notice-context span {
           color: #667085;
         }
+        .product-details-page__notice .ui-input__control[readonly] {
+          background: #f8f9fb;
+          color: #475467;
+        }
         .product-details-page__notice-form {
           display: grid;
           gap: 16px;
@@ -235,12 +305,52 @@ function ProductDetails({ product, userName, onBack }) {
           border-color: #c6283d;
           outline: 2px solid rgba(198, 40, 61, .12);
         }
+        .product-details-page__notice-textarea textarea[aria-invalid="true"] {
+          border-color: #c6283d;
+        }
+        .product-details-page__notice-textarea textarea[aria-invalid="true"]:focus {
+          outline: 2px solid rgba(198, 40, 61, .12);
+        }
+        .product-details-page__notice-field-error {
+          color: #b42318;
+          font-size: 12px;
+        }
+        .product-details-page__notice-character-count {
+          margin: -2px 0 0 !important;
+          color: #667085;
+          font-size: 11px !important;
+          text-align: right;
+        }
         .product-details-page__notice-success {
           padding: 14px;
           border: 1px solid #a6f4c5;
           border-radius: 8px;
           background: #ecfdf3;
           color: #067647;
+        }
+        .product-details-page__notice-summary {
+          display: grid;
+          gap: 10px;
+          margin: 0 0 20px;
+        }
+        .product-details-page__notice-summary > div {
+          display: grid;
+          grid-template-columns: minmax(100px, .7fr) minmax(0, 1fr);
+          gap: 12px;
+          padding-bottom: 9px;
+          border-bottom: 1px solid #eaecf0;
+          font-size: 13px;
+        }
+        .product-details-page__notice-summary dt {
+          color: #667085;
+        }
+        .product-details-page__notice-summary dd {
+          min-width: 0;
+          margin: 0;
+          color: #344054;
+          font-weight: 700;
+          overflow-wrap: anywhere;
+          white-space: pre-wrap;
         }
         .product-details-page__notice-actions {
           display: flex;
@@ -272,7 +382,7 @@ function ProductDetails({ product, userName, onBack }) {
           className="product-details-page__image-card"
           padding="none"
         >
-          <img
+          <ProductImage
             className="product-details-page__image"
             src={product.image}
             alt={product.name}
@@ -353,7 +463,7 @@ function ProductDetails({ product, userName, onBack }) {
         <div
           className="product-details-page__notice-backdrop"
           role="presentation"
-          onMouseDown={() => setShowPriceRequestForm(false)}
+          onMouseDown={closePriceRequestForm}
         >
           <Card
             as="form"
@@ -362,23 +472,50 @@ function ProductDetails({ product, userName, onBack }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="price-request-title"
+            noValidate
             onMouseDown={(event) => event.stopPropagation()}
             onSubmit={handlePriceRequestSubmit}
           >
             <div className="product-details-page__notice-content">
               <h2 id="price-request-title">
-                {priceRequestSubmitted ? 'Demo Request Complete' : 'Request a Price'}
+                {priceRequestSubmitted ? 'Demo Request Prepared' : 'Request a Price'}
               </h2>
               {priceRequestSubmitted ? (
                 <>
                   <p className="product-details-page__notice-success" role="status">
-                    Demo request completed. Nothing was sent or saved to a backend.
+                    Demo request prepared successfully. No backend request was made.
                   </p>
+                  <dl className="product-details-page__notice-summary">
+                    <div>
+                      <dt>Product Name</dt>
+                      <dd>{submittedPriceRequest.productName}</dd>
+                    </div>
+                    <div>
+                      <dt>Exporter Name</dt>
+                      <dd>{submittedPriceRequest.exporterName}</dd>
+                    </div>
+                    <div>
+                      <dt>Required Quantity</dt>
+                      <dd>{submittedPriceRequest.quantity}</dd>
+                    </div>
+                    {submittedPriceRequest.targetPrice !== '' && (
+                      <div>
+                        <dt>Target Price</dt>
+                        <dd>{submittedPriceRequest.targetPrice}</dd>
+                      </div>
+                    )}
+                    {submittedPriceRequest.message && (
+                      <div>
+                        <dt>Message</dt>
+                        <dd>{submittedPriceRequest.message}</dd>
+                      </div>
+                    )}
+                  </dl>
                   <div className="product-details-page__notice-actions">
                     <Button
                       type="button"
                       variant="primary"
-                      onClick={() => setShowPriceRequestForm(false)}
+                      onClick={closePriceRequestForm}
                     >
                       Close
                     </Button>
@@ -387,42 +524,89 @@ function ProductDetails({ product, userName, onBack }) {
               ) : (
                 <>
                   <div className="product-details-page__notice-context">
-                    <div><strong>Product:</strong> {product.name}</div>
-                    <div><strong>Exporter:</strong> {exporterName}</div>
+                    <Input
+                      id="price-request-product-name"
+                      label="Product Name"
+                      type="text"
+                      value={product.name}
+                      readOnly
+                    />
+                    <Input
+                      id="price-request-exporter-name"
+                      label="Exporter Name"
+                      type="text"
+                      value={exporterName}
+                      readOnly
+                    />
                   </div>
                   <div className="product-details-page__notice-form">
                     <Input
                       id="price-request-quantity"
                       label="Required Quantity"
                       type="number"
-                      min="0.01"
+                      name="quantity"
+                      min="0"
                       step="any"
+                      value={priceRequestValues.quantity}
+                      onChange={handlePriceRequestChange}
+                      error={priceRequestErrors.quantity}
                       required
                     />
                     <Input
                       id="price-request-target-price"
                       label="Target Price (optional)"
                       type="number"
+                      name="targetPrice"
                       min="0"
                       step="any"
+                      value={priceRequestValues.targetPrice}
+                      onChange={handlePriceRequestChange}
+                      error={priceRequestErrors.targetPrice}
                     />
                     <div className="product-details-page__notice-textarea">
-                      <label htmlFor="price-request-message">Message to Exporter</label>
+                      <label htmlFor="price-request-message">
+                        Message to Exporter (optional)
+                      </label>
                       <textarea
                         id="price-request-message"
                         name="message"
+                        value={priceRequestValues.message}
+                        onChange={handlePriceRequestChange}
+                        maxLength={PRICE_REQUEST_MESSAGE_MAX_LENGTH}
+                        aria-invalid={priceRequestErrors.message ? 'true' : undefined}
+                        aria-describedby={
+                          priceRequestErrors.message
+                            ? 'price-request-message-counter price-request-message-error'
+                            : 'price-request-message-counter'
+                        }
                         placeholder="Add any details about your request."
                         rows={4}
                       />
+                      {priceRequestErrors.message && (
+                        <span
+                          className="product-details-page__notice-field-error"
+                          id="price-request-message-error"
+                          role="alert"
+                        >
+                          {priceRequestErrors.message}
+                        </span>
+                      )}
+                      <p
+                        className="product-details-page__notice-character-count"
+                        id="price-request-message-counter"
+                        aria-live="polite"
+                      >
+                        {priceRequestValues.message.length}/{PRICE_REQUEST_MESSAGE_MAX_LENGTH} characters
+                      </p>
                     </div>
                     <p>
-                      This is a frontend demo. Submitting will not send or save a request.
+                      This is a demo. Submitting will not send a backend request.
                     </p>
                     <div className="product-details-page__notice-actions">
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => setShowPriceRequestForm(false)}
+                        onClick={closePriceRequestForm}
                       >
                         Cancel
                       </Button>

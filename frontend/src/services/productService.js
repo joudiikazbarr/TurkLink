@@ -37,8 +37,19 @@ async function productRequest(path) {
   return data
 }
 
-export function getProducts() {
-  return productRequest('/')
+export function getProducts(filters = {}) {
+  const params = new URLSearchParams()
+  const allowedScopes = ['all', 'suppliers', 'rfqs']
+
+  if (filters.scope && !allowedScopes.includes(filters.scope)) {
+    throw new TypeError('Invalid product search scope.')
+  }
+
+  if (filters.search?.trim()) params.set('search', filters.search.trim())
+  if (filters.scope) params.set('scope', filters.scope)
+
+  const query = params.toString()
+  return productRequest(`/${query ? `?${query}` : ''}`)
 }
 
 export function getProductDetails(productId) {

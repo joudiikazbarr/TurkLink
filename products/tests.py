@@ -142,6 +142,7 @@ class ProductDetailViewTests(TestCase):
         response = self.client.get(self.detail_url(self.product.id))
 
         self.assertEqual(response.json()['exporter'], {
+            'exporterId': self.product.exporter_id,
             'companyName': 'Anatolia Textiles',
             'country': 'Türkiye',
             'contactPerson': 'Ayse Demir',
@@ -177,6 +178,7 @@ class ProductDetailViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['exporter'], {
+            'exporterId': user.id,
             'companyName': 'Basic Exports',
             'country': None,
             'contactPerson': None,

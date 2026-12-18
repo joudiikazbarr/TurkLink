@@ -2,12 +2,38 @@ import { useState } from 'react'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Conversation from './Conversation.jsx'
+import Alert from './ui/Alert.jsx'
+import { startConversation } from '../services/conversationService.js'
 
 function ExporterProfile({ exporter, userName, onBack }) {
   const [showConversation, setShowConversation] = useState(false)
+  const [isStartingConversation, setIsStartingConversation] = useState(false)
+  const [conversationError, setConversationError] = useState('')
   const profile = exporter || {}
   const companyName = profile.companyName || 'Exporter'
   const displayValue = (value) => (value ? value : 'Not provided')
+
+  async function openConversation() {
+    if (isStartingConversation) return
+    if (!Number.isSafeInteger(profile.exporterId)) {
+      setConversationError('This exporter profile cannot start a conversation right now.')
+      return
+    }
+    setIsStartingConversation(true)
+    setConversationError('')
+    try {
+      // Product Owner decision: the Exporter Profile starts the conversation
+      // with exporter_id alone, independently of any product.
+      await startConversation({ exporterId: profile.exporterId })
+      setShowConversation(true)
+    } catch (error) {
+      setConversationError(
+        error instanceof Error ? error.message : 'The conversation could not be started. Please try again.',
+      )
+    } finally {
+      setIsStartingConversation(false)
+    }
+  }
 
   if (showConversation) {
     return (
@@ -216,11 +242,13 @@ function ExporterProfile({ exporter, userName, onBack }) {
             <Button
               type="button"
               variant="primary"
-              onClick={() => setShowConversation(true)}
+              onClick={openConversation}
+              disabled={isStartingConversation}
             >
               Chat with Exporter
             </Button>
           </div>
+          {conversationError && <Alert variant="error">{conversationError}</Alert>}
         </Card>
       </div>
     </section>

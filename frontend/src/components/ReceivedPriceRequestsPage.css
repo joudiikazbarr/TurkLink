@@ -27,6 +27,28 @@
   font-size: 14px;
 }
 
+.received-requests-page__filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.received-requests-page__filters label {
+  color: var(--requests-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.received-requests-page__filters select {
+  min-width: 150px;
+  height: 38px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  color: #344054;
+  padding: 0 10px;
+}
+
 .received-requests-page__eyebrow,
 .price-request-details__eyebrow {
   margin: 0 0 6px;
@@ -181,6 +203,46 @@
   color: #98a2b3;
 }
 
+.received-requests-list__thumbnail {
+  width: 48px;
+  height: 48px;
+  min-height: 48px !important;
+  border-radius: 8px;
+  object-fit: cover;
+  font-size: 8px !important;
+}
+
+.received-requests-list__date-status {
+  display: grid;
+  gap: 5px;
+}
+
+.received-requests-list__status {
+  width: fit-content;
+  padding: 3px 7px;
+  border-radius: 20px;
+  background: #f2f4f7;
+  color: #475467;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.received-requests-list__status--pending {
+  background: #fffaeb;
+  color: #946200;
+}
+
+.received-requests-list__status--responded {
+  background: #ecfdf3;
+  color: #027a48;
+}
+
+.received-requests-list__status--closed {
+  background: #f2f4f7;
+  color: #475467;
+}
+
 .received-requests-list__cards {
   display: none;
   list-style: none;
@@ -213,6 +275,15 @@
   margin: 9px 0 17px;
   color: #98a2b3;
   font-size: 11px;
+}
+
+.price-request-details__image {
+  width: 100%;
+  height: 150px;
+  min-height: 150px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  object-fit: cover;
 }
 
 .price-request-details__fields {
@@ -250,27 +321,6 @@
   background: #fffaeb;
   color: #946200;
   font-size: 10px;
-}
-
-.price-request-details__message {
-  margin-top: 18px;
-}
-
-.price-request-details__message h3 {
-  margin: 0 0 8px;
-  font-size: 12px;
-}
-
-.price-request-details__message p {
-  margin: 0;
-  padding: 12px;
-  border-radius: 8px;
-  background: #f8f9fb;
-  color: #475467;
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .visually-hidden {

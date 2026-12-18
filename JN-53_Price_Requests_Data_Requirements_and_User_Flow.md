@@ -42,14 +42,22 @@ Use the status values currently defined for "rfqs_status_check":
 - Accepted
 - Closed
 
-3.3 Fields Excluded by Team Clarification
+3.3 Importer Information and Excluded Fields (Product Owner decisions)
 
-Do not include the following in the documented request details:
+The Product Owner has confirmed the following for received price requests:
 
-- Buyer's personal name
-- Importing company name
+Included:
+
+- Importer's personal name: shown, so the Exporter can identify the Importer.
+
+Excluded:
+
+- Importing company name and company details (company details are outside the MVP scope)
+- Importer's email address
 - Message or notes
 - Additional details
+
+This replaces the earlier team clarification, which excluded the buyer's personal name.
 
 4. Product Data Requirements
 

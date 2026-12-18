@@ -10,38 +10,40 @@ import Alert from './ui/Alert.jsx'
 import Spinner from './ui/Spinner.jsx'
 import ProductUpdate from './ProductUpdate.jsx'
 
-function Products({ userName, role, onAddToCart }) {
+function Products({
+  userName,
+  role,
+  onAddToCart,
+  searchQuery = '',
+  onSearchQueryChange = () => {},
+  searchScope = 'all',
+  onSearchScopeChange = () => {},
+}) {
   const isImporter = role === 'Importer'
-  const [products, setProducts] = useState(isImporter ? [] : productsData)
-  const [isLoadingProducts, setIsLoadingProducts] = useState(isImporter)
-  const [productsError, setProductsError] = useState('')
+  const [catalogueResult, setCatalogueResult] = useState(null)
+  const [searchResult, setSearchResult] = useState(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [selectedProductId, setSelectedProductId] = useState(null)
-  const [selectedProductIds, setSelectedProductIds] = useState([])
+  const [selectedProduct, setSelectedProduct] = useState(null)
+  const [comparedProducts, setComparedProducts] = useState([])
   const [showComparison, setShowComparison] = useState(false)
   const [showAddProductForm, setShowAddProductForm] = useState(false)
   const [productAddedNotice, setProductAddedNotice] = useState('')
-  const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [countryFilter, setCountryFilter] = useState('')
   const [minPrice, setMinPrice] = useState('')
   const [maxPrice, setMaxPrice] = useState('')
-  const selectedProduct = products.find((product) => product.id === selectedProductId)
+  const search = searchQuery.trim()
 
   useEffect(() => {
     if (!isImporter) return undefined
 
     let cancelled = false
-
     getProducts()
-      .then((data) => {
-        if (!cancelled) setProducts(data)
+      .then((products) => {
+        if (!cancelled) setCatalogueResult({ attempt: loadAttempt, products, error: '' })
       })
       .catch((error) => {
-        if (!cancelled) setProductsError(error.message)
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoadingProducts(false)
+        if (!cancelled) setCatalogueResult({ attempt: loadAttempt, products: [], error: error.message })
       })
 
     return () => {
@@ -49,28 +51,61 @@ function Products({ userName, role, onAddToCart }) {
     }
   }, [isImporter, loadAttempt])
 
-  const comparedProducts = products.filter((product) => (
-    selectedProductIds.includes(product.id)
-  ))
-  const categories = [...new Set(products.map((product) => product.category).filter(Boolean))]
-  const countries = [...new Set(products.map((product) => product.exporterCountry).filter(Boolean))]
+  useEffect(() => {
+    if (!isImporter || !search) return undefined
+
+    let cancelled = false
+    const requestTimer = window.setTimeout(() => {
+      getProducts({ search, scope: searchScope })
+        .then((products) => {
+          if (!cancelled) {
+            setSearchResult({ search, scope: searchScope, attempt: loadAttempt, products, error: '' })
+          }
+        })
+        .catch((error) => {
+          if (!cancelled) {
+            setSearchResult({ search, scope: searchScope, attempt: loadAttempt, products: [], error: error.message })
+          }
+        })
+    }, 300)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(requestTimer)
+    }
+  }, [isImporter, search, searchScope, loadAttempt])
+
+  const currentCatalogue = catalogueResult?.attempt === loadAttempt ? catalogueResult : null
+  const currentSearch = searchResult?.search === search
+    && searchResult?.scope === searchScope
+    && searchResult?.attempt === loadAttempt
+    ? searchResult
+    : null
+  const catalogue = isImporter ? (currentCatalogue?.products || []) : productsData
+  const products = isImporter && search ? (currentSearch?.products || []) : catalogue
+  const isLoadingProducts = isImporter && (search ? !currentSearch : !currentCatalogue)
+  const productsError = isImporter
+    ? (search ? currentSearch?.error : currentCatalogue?.error) || ''
+    : ''
+  const categories = [...new Set(catalogue.map((product) => product.category).filter(Boolean))]
+  const countries = [...new Set(catalogue.map((product) => product.exporterCountry).filter(Boolean))]
   const filteredProducts = products.filter((product) => {
-    const query = searchQuery.trim().toLowerCase()
-    const matchesSearch = !query || [product.name, product.description, product.exporterName]
-      .some((value) => String(value || '').toLowerCase().includes(query))
+    const matchesSearch = isImporter || !search || [product.name, product.description, product.exporterName]
+      .some((value) => String(value || '').toLowerCase().includes(search.toLowerCase()))
     const matchesCategory = !categoryFilter || product.category === categoryFilter
     const matchesCountry = !countryFilter || product.exporterCountry === countryFilter
     const price = Number(product.price)
-    const matchesMinPrice = minPrice === '' || price >= Number(minPrice)
-    const matchesMaxPrice = maxPrice === '' || price <= Number(maxPrice)
-    return matchesSearch && matchesCategory && matchesCountry && matchesMinPrice && matchesMaxPrice
+    return matchesSearch && matchesCategory && matchesCountry
+      && (minPrice === '' || price >= Number(minPrice))
+      && (maxPrice === '' || price <= Number(maxPrice))
   })
   const hasActiveFilters = Boolean(
-    searchQuery || categoryFilter || countryFilter || minPrice !== '' || maxPrice !== ''
+    search || categoryFilter || countryFilter || minPrice !== '' || maxPrice !== ''
   )
 
   function clearFilters() {
-    setSearchQuery('')
+    onSearchQueryChange('')
+    onSearchScopeChange('all')
     setCategoryFilter('')
     setCountryFilter('')
     setMinPrice('')
@@ -78,8 +113,6 @@ function Products({ userName, role, onAddToCart }) {
   }
 
   function retryLoadProducts() {
-    setProductsError('')
-    setIsLoadingProducts(true)
     setLoadAttempt((count) => count + 1)
   }
 
@@ -88,16 +121,16 @@ function Products({ userName, role, onAddToCart }) {
     setShowAddProductForm(true)
   }
 
-  function toggleProductComparison(productId) {
-    setSelectedProductIds((currentIds) => (
-      currentIds.includes(productId)
-        ? currentIds.filter((id) => id !== productId)
-        : [...currentIds, productId]
+  function toggleProductComparison(product) {
+    setComparedProducts((currentProducts) => (
+      currentProducts.some((item) => item.id === product.id)
+        ? currentProducts.filter((item) => item.id !== product.id)
+        : [...currentProducts, product]
     ))
   }
 
   function removeComparedProduct(productId) {
-    setSelectedProductIds((currentIds) => currentIds.filter((id) => id !== productId))
+    setComparedProducts((currentProducts) => currentProducts.filter((item) => item.id !== productId))
 
     if (comparedProducts.length <= 2) {
       setShowComparison(false)
@@ -109,7 +142,7 @@ function Products({ userName, role, onAddToCart }) {
       <ProductDetailsLoader
         productId={selectedProduct.id}
         userName={userName}
-        onBack={() => setSelectedProductId(null)}
+        onBack={() => setSelectedProduct(null)}
       />
     )
   }
@@ -119,7 +152,7 @@ function Products({ userName, role, onAddToCart }) {
       <ProductDetails
         product={selectedProduct}
         userName={userName}
-        onBack={() => setSelectedProductId(null)}
+        onBack={() => setSelectedProduct(null)}
       />
     )
   }
@@ -737,8 +770,8 @@ function Products({ userName, role, onAddToCart }) {
             </div>
             <div className="products-page__header-actions">
               <span className="products-page__count">
-                <span className="products-page__count-value">{products.length}</span>
-                <span>{products.length === 1 ? 'product' : 'products'}</span>
+                <span className="products-page__count-value">{catalogue.length}</span>
+                <span>{catalogue.length === 1 ? 'product' : 'products'}</span>
               </span>
               {role === 'Exporter' && (
                 <Button
@@ -754,10 +787,10 @@ function Products({ userName, role, onAddToCart }) {
                   type="button"
                   variant="outline"
                   className="products-page__compare-button"
-                  disabled={selectedProductIds.length < 2}
+                  disabled={comparedProducts.length < 2}
                   onClick={() => setShowComparison(true)}
                 >
-                  Compare <span>({selectedProductIds.length})</span>
+                  Compare <span>({comparedProducts.length})</span>
                 </Button>
               )}
             </div>
@@ -769,36 +802,15 @@ function Products({ userName, role, onAddToCart }) {
             </p>
           )}
 
-          {isImporter && isLoadingProducts && (
-            <Spinner label="Loading products" />
-          )}
-
-          {isImporter && !isLoadingProducts && productsError && (
-            <div className="products-page__load-error">
-              <Alert variant="error">{productsError}</Alert>
-              <Button type="button" variant="primary" onClick={retryLoadProducts}>
-                Try again
-              </Button>
-            </div>
-          )}
-
-          {isImporter && !isLoadingProducts && !productsError && products.length === 0 && (
-            <p className="products-page__empty" role="status">
-              No products are available right now.
-            </p>
-          )}
-
-          {(!isImporter || (!isLoadingProducts && !productsError && products.length > 0)) && (
-            <>
           <section className="products-page__filters" aria-label="Search and filter products">
             <div className="products-page__filter-field products-page__filter-field--search">
               <label htmlFor="products-search">Search products</label>
               <input
                 id="products-search"
                 type="search"
-                placeholder="Search by product, description, or exporter..."
+                placeholder="Search by product or exporter..."
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(event) => onSearchQueryChange(event.target.value)}
               />
             </div>
             <div className="products-page__filter-field">
@@ -825,6 +837,22 @@ function Products({ userName, role, onAddToCart }) {
             </div>
             <Button type="button" variant="outline" className="products-page__clear-filters" disabled={!hasActiveFilters} onClick={clearFilters}>Clear filters</Button>
           </section>
+
+          {isImporter && isLoadingProducts && (
+            <Spinner label="Loading products" />
+          )}
+
+          {isImporter && !isLoadingProducts && productsError && (
+            <div className="products-page__load-error">
+              <Alert variant="error">{productsError}</Alert>
+              <Button type="button" variant="primary" onClick={retryLoadProducts}>
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {!isLoadingProducts && !productsError && (
+            <>
           <p className="products-page__filter-meta" aria-live="polite">
             <span className="products-page__results-count">
               Showing <strong>{filteredProducts.length}</strong> of <strong>{products.length}</strong> products
@@ -838,7 +866,7 @@ function Products({ userName, role, onAddToCart }) {
                 style: 'currency',
                 currency: product.currency,
               }).format(product.price)
-              const isSelectedForComparison = selectedProductIds.includes(product.id)
+              const isSelectedForComparison = comparedProducts.some((item) => item.id === product.id)
 
               return (
                 <Card
@@ -885,7 +913,7 @@ function Products({ userName, role, onAddToCart }) {
                           type="checkbox"
                           checked={isSelectedForComparison}
                           aria-label={`Select ${product.name} for comparison`}
-                          onChange={() => toggleProductComparison(product.id)}
+                          onChange={() => toggleProductComparison(product)}
                         />
                         <span>
                           {isSelectedForComparison ? 'Selected for comparison' : 'Add to compare'}
@@ -907,7 +935,7 @@ function Products({ userName, role, onAddToCart }) {
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => setSelectedProductId(product.id)}
+                        onClick={() => setSelectedProduct(product)}
                       >
                         View Details
                       </Button>
@@ -919,8 +947,12 @@ function Products({ userName, role, onAddToCart }) {
               <div className="products-page__empty">
                 <span className="products-page__empty-icon" aria-hidden="true" />
                 <h2 className="products-page__empty-title">No products found</h2>
-                <p className="products-page__empty-description">Try adjusting your search or filters to find matching products.</p>
-                <Button type="button" variant="outline" className="products-page__clear-filters" onClick={clearFilters}>Clear filters</Button>
+                <p className="products-page__empty-description">
+                  {hasActiveFilters
+                    ? 'Try adjusting your search or filters to find matching products.'
+                    : 'No products are available right now.'}
+                </p>
+                {hasActiveFilters && <Button type="button" variant="outline" className="products-page__clear-filters" onClick={clearFilters}>Clear filters</Button>}
               </div>
             )}
           </section>

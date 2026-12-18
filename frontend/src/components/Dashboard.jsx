@@ -606,6 +606,10 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
             <Products
               userName={userName}
               role={role}
+              searchQuery={globalSearch}
+              onSearchQueryChange={setGlobalSearch}
+              searchScope={searchScope}
+              onSearchScopeChange={setSearchScope}
               onAddToCart={addProductToCart}
             />
           ) : currentPage === 'Shopping Cart' && role === 'Importer' ? (

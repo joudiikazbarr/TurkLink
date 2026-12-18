@@ -32,6 +32,16 @@ The settings and preference updates must be associated with the correct authenti
 
 **Requirement boundary:** The provided JN-100 story does not list individual preference names, data types, or selectable values. These details must follow the settings agreed by the project and must not be invented in this document.
 
+**Current project status (checked against the `main` branch):** No account preferences are currently defined in the project.
+
+| Source | What it currently contains |
+|---|---|
+| Frontend (`frontend/src/components/Dashboard.jsx`) | A **Settings** item in the sidebar's ACCOUNT group. Selecting it opens the generic placeholder page ("This settings view is ready for your trade workflow." with a Back to Dashboard button). No settings fields, inputs, current values, or Save action exist. |
+| Backend API | No settings endpoint is implemented. `API_CONTRACTS.md` §13 defines `GET /api/v1/settings/` and `PATCH /api/v1/settings/` (Should Have) but does not list any setting fields. |
+| Database (`profiles` table) | Contains `phone_number` (`varchar(30)`, optional) and `preferred_language` (`varchar(10)`, optional). No document identifies either as an agreed Settings preference. Multi-language Support is excluded from the MVP (`JN-22_UI_Feature_Data_Requirements.md`), so `preferred_language` must not be treated as an agreed preference unless the Product Owner confirms it. |
+
+`JN-22_UI_Feature_Data_Requirements.md` lists "Exact settings included in the MVP" as an open question. Preference names, values, and input types can therefore be documented only after the team agrees on them.
+
 ### 2.3 Preference Update Inputs
 
 For an update, the required information is:
@@ -109,6 +119,7 @@ Parent story JN-100 identifies the following dependency:
 - The documented user is referred to as **User**, as stated in the parent story. No additional restriction to Importer or Exporter is introduced.
 - Only account preferences agreed for the project are in scope.
 - Individual preference names, types, and selectable values are not specified in the provided parent story and must be taken from the project's agreed settings definition.
+- No agreed preferences are currently defined in the frontend, backend, or API contract (see Section 2.2), so none are listed in this document.
 - No unrelated settings, additional account-management features, or implementation tasks are added.
 
 ## 9. Definition of Done

@@ -133,3 +133,48 @@ class Product(models.Model):
         managed = False
         db_table = 'products'
 
+
+class RFQ(models.Model):
+    """An individual Price Request (Supabase table "rfqs").
+
+    One row per product. The Importer is the buyer company; the Exporter
+    is the product's exporter (products.exporter_id). The message from the
+    Importer is stored in "description".
+    """
+
+    id = models.BigAutoField(primary_key=True)
+
+    buyer_company = models.ForeignKey(
+        Company,
+        on_delete=models.DO_NOTHING,
+        db_column='buyer_company_id'
+    )
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.DO_NOTHING,
+        db_column='product_id'
+    )
+
+    description = models.TextField(
+        blank=True,
+        null=True
+    )
+
+    status = models.CharField(max_length=20)
+
+    quantity = models.IntegerField()
+
+    target_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True
+    )
+
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'rfqs'

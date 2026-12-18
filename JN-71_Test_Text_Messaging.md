@@ -1,192 +1,206 @@
-# JN-71 -- Test Text Messaging
+JN-71 – Test Text Messaging
 
-## 1. Task Information
+Project: TurkLink B2B Trading Platform
+Jira Task: JN-71 – Test Text Messaging
+Parent Story: JN-65 – Send and Receive Text Messages
+Test Method: Manual UI Testing
+Test Date: 16 December 2026
+Accounts Used: Importer and Exporter
+Report Status: Testing Performed – Definition of Done Not Met
 
-| Item | Details |
-|---|---|
-| Project | TurkLink |
-| Assigned task | JN-71 -- Test Text Messaging |
-| Parent story (reference only) | JN-65 -- Send and Receive Text Messages |
-| Responsible | Development Team |
-| Test date | 16 December 2026 |
-| Test scope | Sending, receiving, persistence, and participant access |
+---
 
-## 2. Scope
+1. Scope
 
-This document records the tests performed for JN-71 only.
+This report documents the manual tests performed for JN-71.
 
-The parent story JN-65 was used only to understand the expected
-messaging behavior. No parent-story implementation work, code changes,
-or additional functionality were performed as part of this testing task.
+The parent story JN-65 is used as the requirements reference. Its acceptance criteria state that:
 
-The Definition of Done for JN-71 requires testing:
+- Conversation participants can send and receive text messages.
+- Messages are persisted and remain visible when the conversation is reopened.
 
-1.  Sending
-2.  Receiving
-3.  Persistence
-4.  Participant access
+The Definition of Done for JN-71 covers:
 
-## 3. Test Environment and Setup
+1. Sending
+2. Receiving
+3. Persistence
+4. Participant access
 
--   TurkLink web application.
--   An Importer account and an Exporter account were available.
--   The initial message test was performed from the Importer account.
--   The Exporter account was then used to inspect the Messages page.
--   The same conversation was revisited from the Importer account to
-    check whether the message remained visible.
+This task focuses on testing the existing messaging interface. No code changes or additional functionality were implemented as part of this testing activity.
 
-## 4. Test Results
+2. Test Environment and Setup
 
-### 4.1 Sending
+- Application: TurkLink web application.
+- One Importer account and one Exporter account were used.
+- The initial message test was performed using the Importer account.
+- The Exporter account was used to inspect the Messages page.
+- The Importer account was used again to revisit the same conversation and check whether the message remained visible.
 
-**Steps performed**
+3. Test Results
 
-1.  Signed in using the Importer account.
-2.  Opened the conversation associated with the product context shown as
-    "About Anatolia Cotton Fabric".
-3.  Confirmed that the conversation displayed the Importer and Exporter
-    participant cards.
-4.  Entered the text `merhaba` in the message composer.
-5.  Selected **Send**.
+3.1 Sending
 
-**Observed result**
+Steps Performed
 
--   The `merhaba` message appeared as a message bubble labelled "Samar
-    Ghaleb".
--   The message composer was cleared after sending.
--   The conversation page displayed the notice: "Demo only: messages are
-    shown on this page and are not delivered or saved."
+1. Signed in using the Importer account.
+2. Opened the conversation associated with the product context displayed as "About Anatolia Cotton Fabric".
+3. Confirmed that the conversation displayed the Importer and Exporter participant cards.
+4. Entered the text "merhaba" in the message composer.
+5. Selected Send.
 
-**Outcome: PARTIAL / NOT CONFIRMED AS DELIVERED**
+Observed Result
 
-The interface displayed the message locally, but the explicit demo
-notice states that messages are not delivered or saved. Therefore, this
-observation does not establish successful delivery to the other
-participant.
+- The "merhaba" message appeared as a message bubble labelled "Samar Ghaleb".
+- The message composer was cleared after selecting Send.
+- The conversation page displayed the following notice:
 
-### 4.2 Receiving
+"Demo only: messages are shown on this page and are not delivered or saved."
 
-**Steps performed**
+Outcome: PARTIALLY VERIFIED – END-TO-END SENDING NOT CONFIRMED
 
-1.  Signed in using the Exporter account.
-2.  Opened the **Messages** navigation item.
+The message appeared locally in the Importer's conversation interface. However, the explicit demo-only notice states that messages are not delivered or saved.
 
-**Observed result**
+Therefore, the test confirms that the interface displays the message after the Send action, but it does not demonstrate successful delivery to the Exporter.
 
--   The Messages page displayed a placeholder card stating: "This
-    messages view is ready for your trade workflow."
--   No conversation list or `merhaba` message was displayed.
+3.2 Receiving
 
-**Outcome: NOT VERIFIED / NOT PASSED**
+Steps Performed
 
-The Exporter Messages page did not show the test message. Message
-receipt by the Exporter could not be confirmed.
+1. Signed in using the Exporter account.
+2. Opened the Messages navigation item.
 
-### 4.3 Persistence
+Observed Result
 
-**Steps performed**
+- The Messages page displayed a placeholder card stating:
 
-1.  Returned to the Importer account.
-2.  Reopened the same conversation after navigating away from it.
+"This messages view is ready for your trade workflow."
 
-**Observed result**
+- No conversation list or "merhaba" message was displayed.
 
--   The previously displayed `merhaba` message was no longer visible.
--   The conversation area displayed "Start the conversation with
-    Exporter."
--   The message composer was empty.
+Outcome: NOT VERIFIED
 
-**Outcome: NOT PASSED**
+The Exporter Messages page did not display the test message. Therefore, receiving the message by the Exporter could not be confirmed.
 
-The test message was not present when the conversation was revisited.
-Persistence was not demonstrated by the tested interface.
+The placeholder page also prevented verification of the same conversation from the Exporter's side.
 
-### 4.4 Participant Access
+3.3 Persistence
 
-**Steps performed**
+Steps Performed
 
-1.  Confirmed that the Importer account could open the conversation page
-    and see the participant section.
-2.  Signed in using the Exporter account.
-3.  Opened the Exporter **Messages** page.
+1. Returned to the Importer account.
+2. Reopened the same conversation after navigating away from it.
+3. Checked whether the previously sent "merhaba" message remained visible.
 
-**Observed result**
+Observed Result
 
--   The Importer could access the conversation page.
--   The Exporter could access the Messages navigation page.
--   The Exporter Messages page showed only a placeholder and did not
-    provide the specific conversation or its message history.
+- The previously displayed "merhaba" message was no longer visible.
+- The conversation area displayed "Start the conversation with Exporter."
+- The message composer was empty.
 
-**Outcome: PARTIALLY VERIFIED / NOT FULLY CONFIRMED**
+Outcome: NOT PASSED
 
-Access to the Importer conversation page and the Exporter Messages page
-was observed. However, access by the Exporter to the same specific
-conversation could not be verified.
+The test message was absent when the conversation was reopened. Therefore, message persistence was not demonstrated.
 
-## 5. Summary Against the Definition of Done
+This does not satisfy the JN-65 acceptance criterion requiring messages to remain visible when a conversation is reopened.
 
-| Definition of Done item | Result | Evidence-based summary |
-|---|---|---|
-| Sending | Partial; delivery not confirmed | Message bubble appeared for the Importer, while the page stated messages are not delivered or saved. |
-| Receiving | Not verified | Exporter Messages page showed a placeholder and no test message. |
-| Persistence | Not passed | The message was absent after the Importer revisited the conversation. |
-| Participant access | Partially verified | Importer opened the conversation; Exporter opened Messages, but could not access the specific conversation in the tested UI. |
+3.4 Participant Access
 
-## 6. Overall Result
+Steps Performed
 
-**JN-71 Definition of Done is not fully satisfied in the tested
-application state.**
+1. Confirmed that the Importer account could open the conversation page and view the participant section.
+2. Signed in using the Exporter account.
+3. Opened the Exporter Messages page.
 
-The tests did not demonstrate end-to-end message delivery, receipt,
-persistence, or full access to the same conversation by both
-participants. The current interface displayed an explicit demo-only
-notice and the Exporter Messages page displayed a placeholder.
+Observed Result
 
-These results describe only what was observed during the tests. No
-assumptions are made about backend behavior that was not visible or
-independently verified.
+- The Importer could access the conversation page.
+- The Exporter could access the Messages navigation page.
+- The Exporter Messages page displayed only a placeholder.
+- The Exporter could not access the specific conversation or its message history through the tested interface.
 
-## 7. Evidence Captured
+Outcome: PARTIALLY VERIFIED
 
-The following screenshots were captured during the test session and are
-available in the conversation:
+Access to the Importer conversation page and the Exporter Messages page was observed. However, access by both participants to the same specific conversation could not be verified.
 
-| Evidence | What it shows |
-|---|---|
-| Evidence 1 -- Importer conversation | Conversation page, participant cards, existing demo message, and demo-only notice. |
-| Evidence 2 -- Importer message composed | `merhaba` entered in the message composer before sending. |
-| Evidence 3 -- After selecting Send | `merhaba` displayed as a message bubble and composer cleared; demo-only notice remains visible. |
-| Evidence 4 -- Exporter dashboard | Exporter account successfully signed in. |
-| Evidence 5 -- Exporter Messages page | Messages placeholder; no conversation or test message displayed. |
-| Evidence 6 -- Importer conversation reopened | Previous `merhaba` message absent; "Start the conversation with Exporter" displayed. |
-| Evidence 7 -- Exporter Messages page rechecked | Messages placeholder remains; no specific conversation is available in that view. |
+Opening the Messages navigation page alone does not prove that the Exporter can access the conversation.
 
-## 8. Limitations
+---
 
--   The test results are based on the visible application behavior and
-    screenshots captured during this session.
--   No backend logs, database records, or server-side message delivery
-    records were available for inspection.
--   A locally displayed message bubble is not treated as proof of
-    delivery or persistence.
--   No code or application functionality was modified as part of this
-    task.
--   These observations reflect the chat interface at the time of testing.
-    PR #42, merged after this test on 16 December 2026, changed the
-    demo-only notice to "Demo only: sample and sent messages stay local;
-    nothing is delivered or saved." and added a sample greeting from the
-    Exporter, so a reopened conversation no longer shows "Start the
-    conversation with Exporter." Messages are still not delivered or
-    saved, so the outcomes above are unchanged.
+4. Definition of Done Assessment
 
-## 9. Final Status
+Sending
 
-**Testing performed:** Sending, receiving, persistence, and participant
-access.
+Status: Partially Verified
 
-**Final assessment:** The required test areas were examined, but the
-Definition of Done cannot be marked complete because receiving,
-persistence, and full participant access were not demonstrated, and
-sending was only observed locally.
+The message appeared locally after selecting Send, but actual delivery to the other participant was not demonstrated.
 
-**Task:** JN-71 -- Test Text Messaging
+Receiving
+
+Status: Not Verified
+
+The Exporter Messages page displayed a placeholder and did not show the test message.
+
+Persistence
+
+Status: Not Passed
+
+The message was absent after the Importer reopened the conversation.
+
+Participant Access
+
+Status: Partially Verified
+
+The Importer could open the conversation, and the Exporter could open the Messages page. However, access by both participants to the same conversation was not demonstrated.
+
+---
+
+5. Overall Result
+
+JN-71 Definition of Done is not satisfied based on the available test evidence.
+
+The manual tests did not demonstrate end-to-end message delivery, receipt by the Exporter, message persistence, or full access to the same conversation by both participants.
+
+The current interface displayed an explicit demo-only notice stating that messages are not delivered or saved. In addition, the Exporter Messages page displayed a placeholder rather than a conversation list.
+
+These findings indicate that the tested interface does not currently demonstrate the messaging behavior required by JN-65.
+
+No assumptions are made about backend behavior that was not visible or independently verified.
+
+---
+
+6. Test Evidence
+
+The test observations were recorded during the manual UI testing session.
+
+The following evidence was observed:
+
+- The Importer conversation page displayed the participant cards and demo-only notice.
+- The "merhaba" message appeared locally after selecting Send.
+- The Exporter Messages page displayed a placeholder instead of a conversation list.
+- After reopening the conversation as Importer, the previous message was no longer visible.
+
+No screenshots are attached to this report. The results are documented based on the observations made during the test session.
+
+---
+
+7. Limitations
+
+- Test results are based on visible application behavior during the manual UI session.
+- No backend logs, database records, or server-side message delivery records were available for inspection.
+- A locally displayed message bubble is not considered proof of successful delivery or persistence.
+- The Exporter Messages placeholder prevented verification of message receipt and access to the specific conversation.
+- No code or application functionality was modified as part of this task.
+
+---
+
+8. Final Status
+
+Task: JN-71 – Test Text Messaging
+
+Testing Performed: Sending, receiving, persistence, and participant access.
+
+Final Assessment: Not Complete – Definition of Done Not Met.
+
+The message display after sending was observed locally, but end-to-end delivery was not confirmed. Receiving was not verified, persistence was not demonstrated, and participant access to the same conversation was only partially verified.
+
+Further verification is required after the messaging functionality is implemented or made available for testing.

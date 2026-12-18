@@ -29,7 +29,7 @@ export async function submitPriceRequest({ product_id, quantity, target_price, m
   let response
   let data
   try {
-    response = await fetch('/api/v1/products/rfqs/', {
+    response = await fetch('/api/v1/price-requests/', {
       method: 'POST',
       credentials: 'include',
       headers,

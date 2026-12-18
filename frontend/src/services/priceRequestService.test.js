@@ -47,7 +47,7 @@ test('returns data for HTTP 201 success', async () => {
   })
 
   assert.deepEqual(result, responseData)
-  assert.equal(request.url, '/api/v1/products/rfqs/')
+  assert.equal(request.url, '/api/v1/price-requests/')
   assert.equal(request.options.method, 'POST')
   assert.equal(request.options.credentials, 'include')
 })

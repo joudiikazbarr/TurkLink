@@ -345,11 +345,9 @@ class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
         source='product.category.name',
         read_only=True
     )
+    # Product Owner decision (JN-51): show the Importer's name, but not
+    # their company details, which are outside the MVP scope.
     importer_name = serializers.SerializerMethodField()
-    importer_company = serializers.CharField(
-        source='buyer_company.company_name',
-        read_only=True
-    )
     message = serializers.CharField(source='description', read_only=True)
     requested_at = serializers.DateTimeField(source='created_at', read_only=True)
 
@@ -361,7 +359,6 @@ class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
             'product_name',
             'product_category',
             'importer_name',
-            'importer_company',
             'quantity',
             'target_price',
             'message',

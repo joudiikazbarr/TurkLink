@@ -1,3 +1,4 @@
+import datetime
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -19,6 +20,14 @@ RECEIVED_URL = '/api/v1/price-requests/received/'
 # does not create them in the test database. Create them for the tests.
 UNMANAGED_MODELS = [Profile, Company, Category, Product, RFQ]
 
+# The checks on the rfqs table, as in database/erd/turklink_erd.dbml and
+# the verified Supabase schema.
+RFQ_TABLE_CHECKS = [
+    "ALTER TABLE rfqs ADD CONSTRAINT rfqs_quantity_check CHECK (quantity > 0)",
+    "ALTER TABLE rfqs ADD CONSTRAINT rfqs_status_check CHECK (status IN "
+    "('pending', 'offers_received', 'pending_review', 'accepted', 'closed'))",
+]
+
 
 def create_unmanaged_tables():
     existing = set(connection.introspection.table_names())
@@ -27,6 +36,9 @@ def create_unmanaged_tables():
         for model in UNMANAGED_MODELS:
             if model._meta.db_table not in existing:
                 editor.create_model(model)
+                if model is RFQ:
+                    for check in RFQ_TABLE_CHECKS:
+                        editor.execute(check)
 
 
 def make_user(email, role, full_name=None, company_name=None):
@@ -169,7 +181,11 @@ class SubmitPriceRequestTests(PriceRequestTestCase):
 
     def test_buyer_company_sent_by_the_client_is_ignored(self):
         other_company = self.other_importer.profile.company
-        response = self.submit(self.importer, buyer_company=other_company.id)
+        response = self.submit(
+            self.importer,
+            buyer_company=other_company.id,
+            buyer_company_id=other_company.id,
+        )
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(
@@ -251,7 +267,18 @@ class SubmitPriceRequestTests(PriceRequestTestCase):
         self.assertFalse(RFQ.objects.exists())
 
     def test_importer_without_company_is_rejected(self):
+        # This user has no profile at all.
         response = self.submit(self.importer_without_company)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['detail'], 'Importer company was not found.')
+        self.assertFalse(RFQ.objects.exists())
+
+    def test_importer_with_profile_but_no_company_is_rejected(self):
+        user = make_user('profile-only@example.com', 'importer')
+        Profile.objects.create(user=user, full_name='Profile Only', role='importer')
+
+        response = self.submit(user)
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data['detail'], 'Importer company was not found.')
@@ -354,7 +381,7 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
             set(item),
             {
                 'id', 'product_id', 'product_name', 'product_category',
-                'importer_name', 'importer_company', 'quantity',
+                'importer_name', 'quantity',
                 'target_price', 'message', 'requested_at', 'status',
             },
         )
@@ -362,7 +389,7 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
         self.assertEqual(item['product_name'], 'Cotton Fabric')
         self.assertEqual(item['product_category'], 'Textiles & Fabrics')
         self.assertEqual(item['importer_name'], 'Aylin Demir')
-        self.assertEqual(item['importer_company'], 'Marmara Imports')
+        self.assertNotIn('importer_company', item)
         self.assertEqual(item['quantity'], 3000)
         self.assertEqual(item['target_price'], '4.20')
         self.assertEqual(item['message'], 'Please share your best price.')
@@ -378,7 +405,20 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
         item = next(i for i in response.data if i['id'] == self.newer.id)
 
         self.assertIsNone(item['importer_name'])
-        self.assertEqual(item['importer_company'], 'Northstar Trading')
+        self.assertNotIn('importer_company', item)
+
+    def test_importer_company_details_are_not_returned(self):
+        # Product Owner decision (JN-51): the Importer's name is shown,
+        # but company details are outside the MVP scope.
+        response = self.get_received(self.exporter)
+        body = response.content.decode()
+
+        self.assertEqual(response.status_code, 200)
+        for item in response.data:
+            self.assertIn('importer_name', item)
+            self.assertNotIn('importer_company', item)
+        self.assertNotIn('Marmara Imports', body)
+        self.assertNotIn('Northstar Trading', body)
 
     def test_exporter_with_no_requests_gets_an_empty_list(self):
         exporter = make_user(
@@ -407,6 +447,67 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
         response = self.client.post(RECEIVED_URL, {}, format='json')
 
         self.assertEqual(response.status_code, 405)
+
+
+class ReceivedPriceRequestVisibilityTests(PriceRequestTestCase):
+    """Visibility across several products, importers and request dates."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.linen = make_product(cls.exporter, cls.category, 'Linen Fabric')
+        importer_company = cls.importer.profile.company
+        other_company = cls.other_importer.profile.company
+        start = datetime.datetime(2026, 12, 10, 9, 0, tzinfo=datetime.timezone.utc)
+
+        def make_request(company, product, quantity, days):
+            rfq = RFQ.objects.create(
+                buyer_company=company,
+                product=product,
+                quantity=quantity,
+                status='pending',
+            )
+            RFQ.objects.filter(pk=rfq.pk).update(
+                created_at=start + datetime.timedelta(days=days)
+            )
+            return rfq
+
+        # Created in this order, but with request dates out of id order.
+        cls.cotton_day_0 = make_request(importer_company, cls.product, 100, 0)
+        cls.cotton_day_2 = make_request(other_company, cls.product, 200, 2)
+        cls.linen_day_1 = make_request(other_company, cls.linen, 300, 1)
+        cls.boxes_day_3 = make_request(importer_company, cls.other_product, 400, 3)
+
+    def received_ids(self, user):
+        self.client.force_authenticate(user)
+        response = self.client.get(RECEIVED_URL)
+        self.assertEqual(response.status_code, 200)
+        return [item['id'] for item in response.data]
+
+    def test_exporter_sees_requests_for_all_own_products_from_every_importer(self):
+        self.assertEqual(
+            set(self.received_ids(self.exporter)),
+            {self.cotton_day_0.id, self.cotton_day_2.id, self.linen_day_1.id},
+        )
+        self.assertEqual(
+            self.received_ids(self.other_exporter), [self.boxes_day_3.id]
+        )
+
+    def test_requests_are_ordered_by_request_date_not_by_id(self):
+        self.assertEqual(
+            self.received_ids(self.exporter),
+            [self.cotton_day_2.id, self.linen_day_1.id, self.cotton_day_0.id],
+        )
+
+    def test_submitted_request_is_visible_only_to_the_product_owner(self):
+        response = self.submit(
+            self.other_importer, product_id=self.other_product.id, quantity=750
+        )
+        self.assertEqual(response.status_code, 201)
+        new_id = response.data['id']
+
+        self.assertIn(new_id, self.received_ids(self.other_exporter))
+        self.assertNotIn(new_id, self.received_ids(self.exporter))
 
 
 class ProductWithPriceRequestDeleteTests(PriceRequestTestCase):

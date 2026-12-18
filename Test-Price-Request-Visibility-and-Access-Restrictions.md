@@ -85,4 +85,8 @@ Each test case from the first version of this task, and where it is now covered 
 
 1. **Resolved since the first version:** the endpoint paths, the received-list fields (`id`, `status` and the product and Importer details) and the merge conflicts were all addressed by PR #50 on `main`.
 2. **The live Supabase table was not tested.** The tests use a local PostgreSQL database with the `rfqs` columns and checks from `database/erd/turklink_erd.dbml`, which match the verified Supabase schema.
-3. **Product Owner decision pending:** whether the received list should include the Importer's name, company and message (JN-22) or exclude them (JN-53 §3.3). These tests check who can see which requests and do not depend on that decision.
+3. **Product Owner decision (resolved):** received price requests show the Importer's name. They do not show the importing company details, the Importer's email, or the request message (JN-53 §3.3).
+   - The backend stopped returning `importer_company` in PR #73.
+   - The received-requests page (JN-56) does not display company, email or message.
+   - The `GET /api/v1/price-requests/received/` response still includes `message`. Removing it from the API would be a separate backend change.
+   - The access tests in this report do not depend on these fields.

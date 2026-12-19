@@ -38,6 +38,7 @@ function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
+  const [companyName, setCompanyName] = useState('')
   const [userName, setUserName] = useState('')
   const [registrationMessage, setRegistrationMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -81,6 +82,12 @@ function App() {
 
     setErrorMessage('')
     setRegistrationMessage('')
+
+    if (!isLogin && role === 'Exporter' && !companyName.trim()) {
+      setErrorMessage('Company Name is required.')
+      return
+    }
+
     setIsSubmitting(true)
 
     const submittedEmail = email.trim()
@@ -102,10 +109,12 @@ function App() {
           email: submittedEmail,
           password,
           role,
+          ...(role === 'Exporter' && { companyName: companyName.trim() }),
         })
 
         setPassword('')
         setFullName('')
+        setCompanyName('')
         setRegistrationMessage(
           'Account created successfully. Sign in to continue.'
         )
@@ -127,6 +136,7 @@ function App() {
     setEmail('')
     setPassword('')
     setFullName('')
+    setCompanyName('')
     setUserName('')
     setRegistrationMessage('')
     setErrorMessage('')
@@ -284,6 +294,18 @@ function App() {
                 placeholder="Your full name"
                 value={fullName}
                 onChange={(event) => setFullName(event.target.value)}
+                required
+              />
+            )}
+
+            {!isLogin && role === 'Exporter' && (
+              <Input
+                id="company-name"
+                name="companyName"
+                label="Company Name"
+                placeholder="Your company name"
+                value={companyName}
+                onChange={(event) => setCompanyName(event.target.value)}
                 required
               />
             )}

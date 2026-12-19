@@ -10,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Company, Conversation, Product, RFQ
+from .models import Company, Conversation, Message, Product, RFQ
 from .serializers import (
     ProductCreateSerializer,
     ProductUpdateSerializer,
@@ -21,7 +21,9 @@ from .serializers import (
     ReceivedPriceRequestSerializer,
     ConversationCreateSerializer,
     ConversationSerializer,
-    ExporterProfileSerializer
+    ExporterProfileSerializer,
+    MessageSerializer,
+    MessageCreateSerializer
 )
 from .storage import upload_product_image, delete_product_image
 
@@ -597,4 +599,79 @@ class ExporterProfileView(APIView):
         return Response(
             ExporterProfileSerializer(company).data,
             status=status.HTTP_200_OK
+        )
+
+
+class ConversationMessagesView(APIView):
+    """GET and POST /api/v1/conversations/{conversation_id}/messages/
+    (API_CONTRACTS.md 9.3 and 9.4).
+
+    Only the conversation's participants (its Importer company and
+    Exporter company) can read or send its messages; anyone else gets
+    404, as for a conversation that does not exist.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get_participant(self, request, conversation_id):
+        try:
+            company = request.user.profile.company
+        except ObjectDoesNotExist:
+            return None, None
+
+        conversation = Conversation.objects.filter(
+            Q(importer_company=company) | Q(exporter_company=company),
+            id=conversation_id
+        ).first()
+
+        return conversation, company
+
+    def not_found(self):
+        return Response(
+            {"detail": "Conversation not found."},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    def get(self, request, conversation_id):
+        conversation, _ = self.get_participant(request, conversation_id)
+
+        if conversation is None:
+            return self.not_found()
+
+        messages = conversation.messages.select_related(
+            "sender_company__profile"
+        ).order_by("created_at", "id")
+
+        return Response(
+            MessageSerializer(messages, many=True).data,
+            status=status.HTTP_200_OK
+        )
+
+    def post(self, request, conversation_id):
+        conversation, company = self.get_participant(request, conversation_id)
+
+        if conversation is None:
+            return self.not_found()
+
+        serializer = MessageCreateSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        message = Message.objects.create(
+            conversation=conversation,
+            sender_company=company,
+            message_text=serializer.validated_data["message_text"]
+        )
+
+        message = Message.objects.select_related(
+            "sender_company__profile"
+        ).get(id=message.id)
+
+        return Response(
+            MessageSerializer(message).data,
+            status=status.HTTP_201_CREATED
         )

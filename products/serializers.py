@@ -10,7 +10,7 @@ from supabase import create_client
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import serializers
 
-from .models import Category, Company, Conversation, Product, RFQ
+from .models import Category, Company, Conversation, Message, Product, RFQ
 from .storage import get_storage_bucket
 
 logger = logging.getLogger(__name__)
@@ -424,3 +424,58 @@ class ConversationSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
         read_only_fields = fields
+
+
+class MessageSerializer(serializers.ModelSerializer):
+    """A message in a conversation
+    (GET/POST /api/v1/conversations/{conversation_id}/messages/,
+    API_CONTRACTS.md 9.3 and 9.4).
+
+    The fields are the message information in JN-67 (4.2). The sender is
+    the participant's company; sender_role (importer or exporter) tells
+    sent and received messages apart.
+    """
+
+    conversation_id = serializers.IntegerField(read_only=True)
+    sender_id = serializers.IntegerField(
+        source="sender_company_id",
+        read_only=True
+    )
+    sender_name = serializers.CharField(
+        source="sender_company.company_name",
+        read_only=True
+    )
+    sender_role = serializers.CharField(
+        source="sender_company.profile.role",
+        read_only=True
+    )
+    sent_at = serializers.DateTimeField(source="created_at", read_only=True)
+
+    class Meta:
+        model = Message
+        fields = (
+            "id",
+            "conversation_id",
+            "message_text",
+            "sender_id",
+            "sender_name",
+            "sender_role",
+            "sent_at",
+        )
+        read_only_fields = fields
+
+
+# Product Owner decision: a text message is at most 1024 characters,
+# counted after surrounding whitespace is removed.
+MESSAGE_TEXT_MAX_LENGTH = 1024
+
+
+class MessageCreateSerializer(serializers.Serializer):
+    """The body of a new text message. Surrounding spaces are removed
+    first; an empty message, or one longer than MESSAGE_TEXT_MAX_LENGTH
+    characters, is refused."""
+
+    message_text = serializers.CharField(
+        trim_whitespace=True,
+        max_length=MESSAGE_TEXT_MAX_LENGTH
+    )

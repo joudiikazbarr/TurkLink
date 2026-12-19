@@ -1,481 +1,497 @@
-# TurkLink --- Initial API Contracts
+TurkLink — Initial API Contracts
 
-**Task:** Define Initial API Contracts\
-**Project:** Importer & Exporter Marketplace Platform\
-**Version:** 0.1 --- Initial Draft\
-**Backend:** Django + Django REST Framework\
-**Database:** PostgreSQL (Supabase)\
-**API Style:** REST\
-**Data Format:** JSON\
-**Base URL:** `/api/v1/`
+Task: Define Initial API Contracts
+Project: Importer & Exporter Marketplace Platform
+Version: 0.1 — Initial Draft
+Backend: Django + Django REST Framework
+Database: PostgreSQL (Supabase)
+API Style: REST
+Data Format: JSON
+Base URL: "/api/v1/"
 
-------------------------------------------------------------------------
+---
 
-## 1. Purpose
+1. Purpose
 
-This document defines the initial REST API structure for TurkLink, based
-on:
+This document defines the initial REST API structure for TurkLink, based on:
 
--   JN-19 --- Initial System Architecture Documentation.
--   JN-22 --- UI Feature Data Requirements.
+- JN-19 — Initial System Architecture Documentation.
+- JN-22 — UI Feature Data Requirements.
 
-It identifies the API endpoints, HTTP methods, authentication
-requirements, access permissions, and the operations needed to support
-the documented platform features.
+It identifies the API endpoints, HTTP methods, authentication requirements, access permissions, and the operations needed to support the documented platform features.
 
-**Scope principle:** This document does not introduce fields, statuses,
-validation rules, or business requirements that are not established in
-the provided project documents.
+Scope principle: This document does not introduce fields, statuses, validation rules, or business requirements that are not established in the provided project documents or confirmed implementation requirements.
 
-## 2. General API Conventions
+2. General API Conventions
 
-### 2.1. Base URL
+2.1. Base URL
 
 All endpoints use the following prefix:
 
-`/api/v1/`
+"/api/v1/"
 
-### 2.2. Data Format
+2.2. Data Format
 
--   JSON is used for standard API communication.
--   Multipart/form-data is used for file uploads.
--   Dates and timestamps should use a consistent format.
+- JSON is used for standard API communication.
+- Multipart/form-data is used for file uploads.
+- Dates and timestamps should use a consistent format.
 
-### 2.3. Authentication
+2.3. Authentication
 
 The platform includes registration, login, and sign-out functionality.
 
 Protected endpoints require an authenticated user.
 
-The specific authentication mechanism is not defined in the provided
-documents and is therefore not specified in this contract.
+The specific authentication mechanism is not defined in the provided documents and is therefore not specified in this contract.
 
-### 2.4. User Roles
+2.4. User Roles
 
 The platform supports two roles:
 
--   `importer`
--   `exporter`
+- "importer"
+- "exporter"
 
 The backend must enforce role-based permissions.
 
-### 2.5. Error Handling
+2.5. Error Handling
 
-The API should return appropriate HTTP status codes for unsuccessful
-requests, including:
+The API should return appropriate HTTP status codes for unsuccessful requests, including:
 
-  HTTP Status   General meaning
-  ------------- ------------------------------------------------
-  400           Invalid request or input
-  401           Authentication required or invalid credentials
-  403           Permission denied
-  404           Requested resource not found
-  409           Conflicting request
-  413           File exceeds the permitted size
-  415           Unsupported media type
-  429           Too many requests
-  500           Internal server error
-  503           Service temporarily unavailable
+HTTP Status| General meaning
+400| Invalid request or input
+401| Authentication required or invalid credentials
+403| Permission denied
+404| Requested resource not found
+409| Conflicting request
+413| File exceeds the permitted size
+415| Unsupported media type
+429| Too many requests
+500| Internal server error
+503| Service temporarily unavailable
 
-Error responses should follow a consistent structure across the API.
+Error responses should follow a consistent structure across the API. Validation errors should identify the relevant input field.
 
-## 3. Authentication APIs
+3. Authentication APIs
 
-### 3.1. Register
+3.1. Register
 
-**Endpoint:** `POST /api/v1/auth/register/`
+Endpoint: "POST /api/v1/auth/register/"
 
-**Authentication:** Not required.
+Authentication: Not required.
 
-**Purpose:** Create an Importer or Exporter account.
+Purpose: Create an Importer or Exporter account.
 
-The registration process must support the two platform roles defined in
-JN-22.
+Request format: JSON.
 
-### 3.2. Login
+Common request fields:
 
-**Endpoint:** `POST /api/v1/auth/login/`
+Field| Type| Requirement| Description
+"full_name"| String| Required| User's full name. Maximum 100 characters.
+"email"| String| Required| User's email address.
+"password"| String| Required| Account password.
+"role"| String| Required| Either "importer" or "exporter".
 
-**Authentication:** Not required.
+Exporter-specific field:
 
-**Purpose:** Authenticate an existing user and establish an
-authenticated session.
+Field| Type| Requirement| Description
+"company_name"| String| Required for Exporters| Exporter's company name. Maximum 150 characters.
 
-### 3.3. Logout
+"company_name" is optional for Importer registration and required for Exporter registration.
 
-**Endpoint:** `POST /api/v1/auth/logout/`
+Example Exporter registration request:
 
-**Authentication:** Required.
+{
+  "full_name": "Test User",
+  "email": "exporter@example.com",
+  "password": "password",
+  "role": "exporter",
+  "company_name": "ABC Trading Company"
+}
 
-**Purpose:** Allow an authenticated user to sign out.
+Example Importer registration request:
 
-### 3.4. Authentication Requirements
+{
+  "full_name": "Test User",
+  "email": "importer@example.com",
+  "password": "password",
+  "role": "importer"
+}
 
--   Registration and login must be available to users who are not
-    authenticated.
--   Protected resources must not be accessible to signed-out users.
--   Authentication failures must be handled appropriately.
+Registration requirements:
 
-## 4. Product APIs
+- Registration must support both platform roles.
+- An Exporter must provide a non-empty "company_name".
+- Whitespace-only company names must be rejected.
+- "company_name" must not exceed 150 characters.
+- "full_name" must not exceed 100 characters.
+- Validation errors must be associated with the relevant field, such as "company_name" or "full_name".
+- During Exporter registration, the backend creates the User, Profile, and Company records.
+- The Profile must be linked to the newly created User.
+- The Company must be linked to the newly created Profile.
+- The Company's initial "verification_status" must be "pending".
+- User, Profile, and Company creation must be handled as one atomic operation to prevent incomplete registration records.
+- Importer registration must continue to work without "company_name".
 
-### 4.1. Browse Products
+3.2. Login
 
-**Endpoint:** `GET /api/v1/products/`
+Endpoint: "POST /api/v1/auth/login/"
 
-**Purpose:** Retrieve products available on the platform.
+Authentication: Not required.
 
-**Access:** Importer.
+Purpose: Authenticate an existing user and establish an authenticated session.
 
-### 4.2. Product Details
+3.3. Logout
 
-**Endpoint:** `GET /api/v1/products/{product_id}/`
+Endpoint: "POST /api/v1/auth/logout/"
 
-**Purpose:** Retrieve the details of a selected product.
+Authentication: Required.
 
-**Access:** Importer.
+Purpose: Allow an authenticated user to sign out.
 
-### 4.3. Add Product
+3.4. Authentication Requirements
 
-**Endpoint:** `POST /api/v1/products/`
+- Registration and login must be available to users who are not authenticated.
+- Protected resources must not be accessible to signed-out users.
+- Authentication failures must be handled appropriately.
 
-**Authentication:** Required.
+4. Product APIs
 
-**Role:** Exporter only.
+4.1. Browse Products
 
-**Purpose:** Allow an Exporter to add a product.
+Endpoint: "GET /api/v1/products/"
 
-### 4.4. Manage Own Products
+Purpose: Retrieve products available on the platform.
 
-**List own products**
+Access: Importer.
 
-`GET /api/v1/products/my-products/`
+4.2. Product Details
 
-**Update a product**
+Endpoint: "GET /api/v1/products/{product_id}/"
 
-`PATCH /api/v1/products/{product_id}/`
+Purpose: Retrieve the details of a selected product.
 
-**Delete a product**
+Access: Importer.
 
-`DELETE /api/v1/products/{product_id}/`
+4.3. Add Product
 
-**Authentication:** Required.\
-**Role:** Exporter only.
+Endpoint: "POST /api/v1/products/"
 
-**Ownership rule:** An Exporter can manage only their own products.
+Authentication: Required.
 
-## 5. Exporter APIs
+Role: Exporter only.
 
-### 5.1. View Exporter Profile
+Purpose: Allow an Exporter to add a product.
 
-**Endpoint:** `GET /api/v1/exporters/{exporter_id}/`
+4.4. Manage Own Products
 
-**Purpose:** Retrieve an Exporter's profile.
+List own products
 
-This supports the Exporter Profile feature and allows Importers to
-access the Exporter's profile.
+"GET /api/v1/products/my-products/"
 
-## 6. Search and Comparison APIs
+Update a product
 
-### 6.1. Search and Filter Products
+"PATCH /api/v1/products/{product_id}/"
 
-**Endpoint:** `GET /api/v1/products/`
+Delete a product
 
-**Purpose:** Search and filter available products.
+"DELETE /api/v1/products/{product_id}/"
 
-Search and filtering are supported through the same product-listing
-endpoint.
+Authentication: Required.
+Role: Exporter only.
 
-### 6.2. Compare Products
+Ownership rule: An Exporter can manage only their own products.
 
-**Endpoint:** `POST /api/v1/products/compare/`
+5. Exporter APIs
 
-**Purpose:** Retrieve selected products for comparison.
+5.1. View Exporter Profile
 
-**Important requirements:**
+Endpoint: "GET /api/v1/exporters/{exporter_id}/"
 
--   Products from different Exporters must be supported.
--   Products from different categories must be supported.
--   Comparison must not be restricted to products from the same Exporter
-    or category.
+Purpose: Retrieve an Exporter's profile.
 
-## 7. Price Request APIs
+This supports the Exporter Profile feature and allows Importers to access the Exporter's profile.
 
-### 7.1. Submit Price Request
+6. Search and Comparison APIs
 
-**Endpoint:** `POST /api/v1/price-requests/`
+6.1. Search and Filter Products
 
-**Authentication:** Required.
+Endpoint: "GET /api/v1/products/"
 
-**Role:** Importer only.
+Purpose: Search and filter available products.
 
-**Purpose:** Submit a Price Request for a selected product.
+Search and filtering are supported through the same product-listing endpoint.
 
-**Important requirements:**
+6.2. Compare Products
 
--   Each Price Request must be associated with exactly one product.
--   The associated Exporter is determined by the selected product.
--   The Importer is the authenticated user.
--   A Shopping Cart must not create a combined or collective Price
-    Request.
+Endpoint: "POST /api/v1/products/compare/"
 
-### 7.2. View My Price Requests
+Purpose: Retrieve selected products for comparison.
 
-**Endpoint:** `GET /api/v1/price-requests/my-requests/`
+Important requirements:
 
-**Authentication:** Required.
+- Products from different Exporters must be supported.
+- Products from different categories must be supported.
+- Comparison must not be restricted to products from the same Exporter or category.
 
-**Role:** Importer only.
+7. Price Request APIs
 
-**Purpose:** Retrieve Price Requests submitted by the authenticated
-Importer.
+7.1. Submit Price Request
 
-### 7.3. View Received Price Requests
+Endpoint: "POST /api/v1/price-requests/"
 
-**Endpoint:** `GET /api/v1/price-requests/received/`
+Authentication: Required.
 
-**Authentication:** Required.
+Role: Importer only.
 
-**Role:** Exporter only.
+Purpose: Submit a Price Request for a selected product.
 
-**Purpose:** Retrieve Price Requests associated with the Exporter's
-products.
+Important requirements:
 
-### 7.4. Price Request Details
+- Each Price Request must be associated with exactly one product.
+- The associated Exporter is determined by the selected product.
+- The Importer is the authenticated user.
+- A Shopping Cart must not create a combined or collective Price Request.
 
-**Endpoint:** `GET /api/v1/price-requests/{request_id}/`
+7.2. View My Price Requests
 
-**Authentication:** Required.
+Endpoint: "GET /api/v1/price-requests/my-requests/"
 
-**Access:** The associated Importer and Exporter only.
+Authentication: Required.
 
-**Scope restriction:** Price Requests must not be treated as Orders.
-Orders Management is outside the documented MVP scope.
+Role: Importer only.
 
-## 8. Shopping Cart APIs --- Should Have
+Purpose: Retrieve Price Requests submitted by the authenticated Importer.
 
-### 8.1. View Cart
+7.3. View Received Price Requests
 
-**Endpoint:** `GET /api/v1/cart/`
+Endpoint: "GET /api/v1/price-requests/received/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Role:** Importer only.
+Role: Exporter only.
 
-### 8.2. Add Product to Cart
+Purpose: Retrieve Price Requests associated with the Exporter's products.
 
-**Endpoint:** `POST /api/v1/cart/items/`
+7.4. Price Request Details
 
-**Authentication:** Required.
+Endpoint: "GET /api/v1/price-requests/{request_id}/"
 
-**Role:** Importer only.
+Authentication: Required.
 
-### 8.3. Remove Product from Cart
+Access: The associated Importer and Exporter only.
 
-**Endpoint:** `DELETE /api/v1/cart/items/{item_id}/`
+Scope restriction: Price Requests must not be treated as Orders. Orders Management is outside the documented MVP scope.
 
-**Authentication:** Required.
+8. Shopping Cart APIs — Should Have
 
-**Role:** Importer only.
+8.1. View Cart
 
-**Important:** The Shopping Cart must not provide a combined Price
-Request operation.
+Endpoint: "GET /api/v1/cart/"
 
-## 9. Messaging APIs
+Authentication: Required.
 
-### 9.1. List Conversations
+Role: Importer only.
 
-**Endpoint:** `GET /api/v1/conversations/`
+8.2. Add Product to Cart
 
-**Authentication:** Required.
+Endpoint: "POST /api/v1/cart/items/"
 
-**Purpose:** Retrieve the authenticated user's conversations.
+Authentication: Required.
 
-### 9.2. Start a Conversation
+Role: Importer only.
 
-**Endpoint:** `POST /api/v1/conversations/`
+8.3. Remove Product from Cart
 
-**Authentication:** Required.
+Endpoint: "DELETE /api/v1/cart/items/{item_id}/"
 
-**Purpose:** Start a conversation between an Importer and an Exporter.
+Authentication: Required.
+
+Role: Importer only.
+
+Important: The Shopping Cart must not provide a combined Price Request operation.
+
+9. Messaging APIs
+
+9.1. List Conversations
+
+Endpoint: "GET /api/v1/conversations/"
+
+Authentication: Required.
+
+Purpose: Retrieve the authenticated user's conversations.
+
+9.2. Start a Conversation
+
+Endpoint: "POST /api/v1/conversations/"
+
+Authentication: Required.
+
+Purpose: Start a conversation between an Importer and an Exporter.
 
 A conversation can be initiated from:
 
--   A Product Details page.
--   An Exporter Profile.
+- A Product Details page.
+- An Exporter Profile.
 
-**Important requirements:**
+Important requirements:
 
--   An Importer can start a conversation without submitting a Price
-    Request.
--   Starting a conversation from an Exporter Profile does not require a
-    product reference.
--   Chat must remain independent of the Price Request workflow.
+- An Importer can start a conversation without submitting a Price Request.
+- Starting a conversation from an Exporter Profile does not require a product reference.
+- Chat must remain independent of the Price Request workflow.
 
-### 9.3. View Conversation Messages
+9.3. View Conversation Messages
 
-**Endpoint:** `GET /api/v1/conversations/{conversation_id}/messages/`
+Endpoint: "GET /api/v1/conversations/{conversation_id}/messages/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Access:** Conversation participants only.
+Access: Conversation participants only.
 
-**Purpose:** Retrieve the messages belonging to a conversation.
+Purpose: Retrieve the messages belonging to a conversation.
 
-### 9.4. Send Message
+9.4. Send Message
 
-**Endpoint:** `POST /api/v1/conversations/{conversation_id}/messages/`
+Endpoint: "POST /api/v1/conversations/{conversation_id}/messages/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Access:** Conversation participants only.
+Access: Conversation participants only.
 
-**Purpose:** Send a text message within a conversation.
+Purpose: Send a text message within a conversation.
 
-The messaging functionality must support text messages, images, and
-files as described in the project requirements.
+The messaging functionality must support text messages, images, and files as described in the project requirements.
 
-## 10. File Upload APIs
+10. File Upload APIs
 
-### 10.1. Upload Chat Attachment
+10.1. Upload Chat Attachment
 
-**Endpoint:**
-`POST /api/v1/conversations/{conversation_id}/attachments/`
+Endpoint: "POST /api/v1/conversations/{conversation_id}/attachments/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Content-Type:** `multipart/form-data`
+Content-Type: "multipart/form-data"
 
-**Purpose:** Upload an image or file associated with a conversation.
+Purpose: Upload an image or file associated with a conversation.
 
-**Storage architecture:**
+Storage architecture:
 
--   The actual file is stored in Supabase Storage.
--   File references and associated metadata are stored in PostgreSQL.
--   File access must be restricted to authorized users.
+- The actual file is stored in Supabase Storage.
+- File references and associated metadata are stored in PostgreSQL.
+- File access must be restricted to authorized users.
 
-### 10.2. Attach File to Message
+10.2. Attach File to Message
 
-**Endpoint:** `POST /api/v1/conversations/{conversation_id}/messages/`
+Endpoint: "POST /api/v1/conversations/{conversation_id}/messages/"
 
-**Purpose:** Send a message containing an attachment.
+Purpose: Send a message containing an attachment.
 
-The attachment must be associated with the relevant conversation and
-message.
+The attachment must be associated with the relevant conversation and message.
 
-## 11. Profile APIs --- Should Have
+11. Profile APIs — Should Have
 
-### 11.1. View Own Profile
+11.1. View Own Profile
 
-**Endpoint:** `GET /api/v1/profile/`
+Endpoint: "GET /api/v1/profile/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Purpose:** Retrieve the authenticated user's profile.
+Purpose: Retrieve the authenticated user's profile.
 
-### 11.2. Update Own Profile
+11.2. Update Own Profile
 
-**Endpoint:** `PATCH /api/v1/profile/`
+Endpoint: "PATCH /api/v1/profile/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Purpose:** Update the authenticated user's profile.
+Purpose: Update the authenticated user's profile.
 
-**Ownership rule:** Users can update only their own profiles.
+Ownership rule: Users can update only their own profiles.
 
-## 12. Notifications APIs --- Should Have
+12. Notifications APIs — Should Have
 
-### 12.1. List Notifications
+12.1. List Notifications
 
-**Endpoint:** `GET /api/v1/notifications/`
+Endpoint: "GET /api/v1/notifications/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Purpose:** Retrieve notifications belonging to the authenticated user.
+Purpose: Retrieve notifications belonging to the authenticated user.
 
-### 12.2. Mark Notification as Read
+12.2. Mark Notification as Read
 
-**Endpoint:** `PATCH /api/v1/notifications/{notification_id}/read/`
+Endpoint: "PATCH /api/v1/notifications/{notification_id}/read/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Purpose:** Update the read state of a notification belonging to the
-authenticated user.
+Purpose: Update the read state of a notification belonging to the authenticated user.
 
-## 13. Settings APIs --- Should Have
+13. Settings APIs — Should Have
 
-### 13.1. View Settings
+13.1. View Settings
 
-**Endpoint:** `GET /api/v1/settings/`
+Endpoint: "GET /api/v1/settings/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Purpose:** Retrieve the authenticated user's account settings.
+Purpose: Retrieve the authenticated user's account settings.
 
-### 13.2. Update Settings
+13.2. Update Settings
 
-**Endpoint:** `PATCH /api/v1/settings/`
+Endpoint: "PATCH /api/v1/settings/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Purpose:** Update the authenticated user's account settings.
+Purpose: Update the authenticated user's account settings.
 
-## 14. Dashboard APIs
+14. Dashboard APIs
 
-### 14.1. Retrieve Dashboard Information
+14.1. Retrieve Dashboard Information
 
-**Endpoint:** `GET /api/v1/dashboard/summary/`
+Endpoint: "GET /api/v1/dashboard/summary/"
 
-**Authentication:** Required.
+Authentication: Required.
 
-**Purpose:** Retrieve dashboard information according to the
-authenticated user's role.
+Purpose: Retrieve dashboard information according to the authenticated user's role.
 
-The response must support the appropriate Importer or Exporter
-dashboard.
+The response must support the appropriate Importer or Exporter dashboard.
 
-Dashboard information must not introduce Orders Management
-functionality.
+Dashboard information must not introduce Orders Management functionality.
 
-## 15. Security and Authorization Rules
+15. Security and Authorization Rules
 
 The backend must enforce the following rules:
 
-1.  Protected resources require authentication.
-2.  Importers and Exporters must have role-appropriate permissions.
-3.  Exporters can manage only their own products.
-4.  Exporters can access only Price Requests associated with their
-    products.
-5.  Importers can access only their own Price Requests.
-6.  Only conversation participants can access conversation messages and
-    attachments.
-7.  Users can update only their own profiles and settings.
-8.  Users can access only their own notifications and Shopping Cart.
-9.  File access must be authorized.
+1. Protected resources require authentication.
+2. Importers and Exporters must have role-appropriate permissions.
+3. Exporters can manage only their own products.
+4. Exporters can access only Price Requests associated with their products.
+5. Importers can access only their own Price Requests.
+6. Only conversation participants can access conversation messages and attachments.
+7. Users can update only their own profiles and settings.
+8. Users can access only their own notifications and Shopping Cart.
+9. File access must be authorized.
 10. Unauthorized access attempts must be handled appropriately.
 
-## 16. MVP Scope Restrictions
+16. MVP Scope Restrictions
 
 The API design must preserve the documented MVP scope.
 
 The following features are outside the current MVP scope:
 
--   Orders Management.
--   Multi-language Support.
--   AI Product Recommendations.
--   AI Translation.
--   Collective Price Requests from the Shopping Cart.
--   Mandatory Price Request before starting a conversation.
--   Restricting product comparison to the same Exporter or category.
+- Orders Management.
+- Multi-language Support.
+- AI Product Recommendations.
+- AI Translation.
+- Collective Price Requests from the Shopping Cart.
+- Mandatory Price Request before starting a conversation.
+- Restricting product comparison to the same Exporter or category.
 
-## 17. Document Status
+17. Document Status
 
 This document represents the initial API contract proposal for TurkLink.
 
-It translates the documented UI features and system architecture into a
-proposed REST API structure.
+It translates the documented UI features and system architecture into a proposed REST API structure.
 
-Only requirements supported by JN-19 and JN-22 are included. Details
-that are not specified in those documents have intentionally not been
-invented or added as requirements.
+Only requirements supported by JN-19, JN-22, and confirmed implementation requirements are included. Details that are not specified in those documents have intentionally not been invented or added as requirements.
 
-**Document Status:** Initial Draft --- Based on JN-19 and JN-22.
+Document Status: Initial Draft — Based on JN-19 and JN-22, with confirmed Exporter Registration requirements.

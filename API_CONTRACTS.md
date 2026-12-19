@@ -308,6 +308,13 @@ A conversation can be initiated from:
 
 **Purpose:** Send a text message within a conversation.
 
+**Request body:** `message_text` (required).
+
+**Message length (Product Owner decision):** `message_text` is trimmed of
+surrounding whitespace first and must then contain 1 to 1024 characters.
+An empty message, or one longer than 1024 characters, returns
+`400 Bad Request` and no message is saved.
+
 The messaging functionality must support text messages, images, and
 files as described in the project requirements.
 

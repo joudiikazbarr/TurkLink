@@ -220,3 +220,29 @@ class Conversation(models.Model):
         managed = False
         db_table = 'conversations'
 
+
+class Message(models.Model):
+    """A text message in a conversation (the messages table)."""
+
+    id = models.BigAutoField(primary_key=True)
+
+    conversation = models.ForeignKey(
+        Conversation,
+        on_delete=models.DB_CASCADE,
+        db_column='conversation_id',
+        related_name='messages'
+    )
+
+    sender_company = models.ForeignKey(
+        Company,
+        on_delete=models.DO_NOTHING,
+        db_column='sender_company_id',
+        related_name='sent_messages'
+    )
+
+    message_text = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'messages'

@@ -1,7 +1,7 @@
 from django.db import transaction, connection
 from django.core.exceptions import ObjectDoesNotExist
 
-from rest_framework import status
+from rest_framework import status, serializers
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -13,11 +13,19 @@ from .serializers import (
     ProductUpdateSerializer,
     ProductListSerializer,
     ProductDetailSerializer,
+    ProductComparisonSerializer,
     RFQCreateSerializer,
     ConversationCreateSerializer,
     ConversationSerializer
 )
 from .storage import upload_product_image, delete_product_image
+
+
+class ProductComparisonRequestSerializer(serializers.Serializer):
+    product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=True
+    )
 
 
 class ProductCreateView(APIView):
@@ -119,6 +127,55 @@ class ProductListView(ProductCreateView):
         ).order_by("id")
 
         serializer = ProductListSerializer(
+            products,
+            many=True
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
+
+class ProductCompareView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+
+        if request.user.role != "importer":
+            return Response(
+                {"detail": "Only importers can compare products."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        request_serializer = ProductComparisonRequestSerializer(
+            data=request.data
+        )
+
+        if not request_serializer.is_valid():
+            return Response(
+                request_serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        product_ids = request_serializer.validated_data["product_ids"]
+
+        products = Product.objects.filter(
+            id__in=product_ids
+        ).select_related(
+            "category",
+            "exporter",
+            "exporter__profile",
+            "exporter__profile__company"
+        ).order_by("id")
+
+        if products.count() != len(set(product_ids)):
+            return Response(
+                {"detail": "One or more selected products were not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = ProductComparisonSerializer(
             products,
             many=True
         )

@@ -167,6 +167,27 @@ class ProductListSerializer(serializers.ModelSerializer):
         return response.get("signedURL") or response.get("signedUrl")
 
 
+class ProductComparisonSerializer(ProductListSerializer):
+    image = serializers.SerializerMethodField()
+
+    class Meta(ProductListSerializer.Meta):
+        fields = [
+            "id",
+            "image",
+            "name",
+            "category",
+            "price",
+            "currency",
+            "availableQuantity",
+            "measurementUnit",
+            "availability",
+            "exporterName",
+        ]
+
+    def get_image(self, obj):
+        return None
+
+
 class ProductDetailSerializer(ProductListSerializer):
     description = serializers.CharField(read_only=True)
 

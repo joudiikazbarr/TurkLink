@@ -1,0 +1,184 @@
+import { getCsrfToken } from './authService.js'
+
+export class ConversationApiError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.name = 'ConversationApiError'
+    this.status = status
+  }
+}
+
+function normalizeConversationId(conversationId) {
+  const isValidNumber = typeof conversationId === 'number'
+    && Number.isSafeInteger(conversationId)
+    && conversationId > 0
+  const trimmedId = typeof conversationId === 'string'
+    ? conversationId.trim()
+    : ''
+  const numericStringId = /^\d+$/.test(trimmedId)
+    ? Number(trimmedId)
+    : null
+  const isValidString = Number.isSafeInteger(numericStringId)
+    && numericStringId > 0
+
+  if (!isValidNumber && !isValidString) {
+    throw new ConversationApiError('Invalid conversation ID.', 400)
+  }
+
+  return isValidString ? String(numericStringId) : String(conversationId)
+}
+
+function getDetailMessage(data) {
+  return typeof data?.detail === 'string' && data.detail.trim()
+    ? data.detail
+    : null
+}
+
+export async function startConversation({ productId, exporterId } = {}) {
+  const hasProduct = productId !== undefined && productId !== null
+  const hasExporter = exporterId !== undefined && exporterId !== null
+  if (hasProduct === hasExporter) {
+    throw new TypeError('Provide exactly one of productId or exporterId.')
+  }
+
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  }
+  const csrfToken = getCsrfToken()
+  if (csrfToken) headers['X-CSRFToken'] = csrfToken
+
+  let response
+  let data
+  try {
+    response = await fetch('/api/v1/conversations/', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(
+        hasProduct ? { product_id: productId } : { exporter_id: exporterId },
+      ),
+    })
+    data = await response.json().catch(() => null)
+  } catch {
+    throw new ConversationApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+
+  if (response.status === 200 || response.status === 201) return data
+
+  let message = 'The conversation could not be started. Please try again.'
+  if (response.status === 401
+    || (response.status === 403 && data?.detail === 'Authentication credentials were not provided.')) {
+    message = 'Your session has expired. Please sign in again.'
+  } else if (typeof data?.detail === 'string' && data.detail.trim()) {
+    message = data.detail
+  } else if (response.status === 403) {
+    message = 'You do not have permission to start this conversation.'
+  }
+  throw new ConversationApiError(message, response.status)
+}
+
+export async function getConversationMessages(conversationId) {
+  const normalizedConversationId = normalizeConversationId(conversationId)
+
+  let response
+  let data
+  try {
+    response = await fetch(
+      `/api/v1/conversations/${normalizedConversationId}/messages/`,
+      {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      },
+    )
+    data = await response.json().catch(() => null)
+  } catch {
+    throw new ConversationApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+
+  if (!response.ok) {
+    let message = 'Could not load conversation messages. Please try again.'
+    if (response.status === 401) {
+      message = 'Your session has expired. Please sign in again.'
+    } else if (response.status === 403) {
+      const detail = getDetailMessage(data)
+      message = detail === 'Authentication credentials were not provided.'
+        ? 'Your session has expired. Please sign in again.'
+        : 'You do not have permission to view conversation messages.'
+    } else {
+      const detail = getDetailMessage(data)
+      if (detail) message = detail
+    }
+    throw new ConversationApiError(message, response.status)
+  }
+
+  return Array.isArray(data) ? data : []
+}
+
+export async function sendConversationMessage(conversationId, messageText) {
+  const normalizedConversationId = normalizeConversationId(conversationId)
+
+  const trimmedMessage = typeof messageText === 'string'
+    ? messageText.trim()
+    : ''
+
+  if (!trimmedMessage) {
+    throw new ConversationApiError('Message text cannot be empty.', 400)
+  }
+
+  const csrfToken = getCsrfToken()
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  }
+
+  if (csrfToken) headers['X-CSRFToken'] = csrfToken
+
+  let response
+  let data
+  try {
+    response = await fetch(
+      `/api/v1/conversations/${normalizedConversationId}/messages/`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ message_text: trimmedMessage }),
+      },
+    )
+    data = await response.json().catch(() => null)
+  } catch {
+    throw new ConversationApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+
+  if (!response.ok) {
+    let message = 'The message could not be sent. Please try again.'
+    if (response.status === 401) {
+      message = 'Your session has expired. Please sign in again.'
+    } else if (response.status === 403) {
+      const detail = getDetailMessage(data)
+      message = detail === 'Authentication credentials were not provided.'
+        ? 'Your session has expired. Please sign in again.'
+        : 'You do not have permission to send messages in this conversation.'
+    } else if (response.status === 400) {
+      const detail = getDetailMessage(data)
+      message = detail || 'Please check your message and try again.'
+    } else {
+      const detail = getDetailMessage(data)
+      if (detail) message = detail
+    }
+    throw new ConversationApiError(message, response.status)
+  }
+
+  return data
+}

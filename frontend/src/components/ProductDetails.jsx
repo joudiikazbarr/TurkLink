@@ -6,12 +6,18 @@ import ExporterProfile from './ExporterProfile.jsx'
 import Input from './ui/Input.jsx'
 import ProductImage from './ProductImage.jsx'
 import { submitPriceRequest } from '../services/priceRequestService.js'
+import { startConversation } from '../services/conversationService.js'
+import { normalizeConversationId } from './conversationViewState.js'
 
 const PRICE_REQUEST_MESSAGE_MAX_LENGTH = 500
 
 function ProductDetails({ product, userName, onBack }) {
   const [showExporterProfile, setShowExporterProfile] = useState(false)
   const [showConversation, setShowConversation] = useState(false)
+  const [conversationId, setConversationId] = useState(null)
+  const [isOpeningConversation, setIsOpeningConversation] = useState(false)
+  const [conversationError, setConversationError] = useState('')
+  const openingConversation = useRef(false)
   const [showPriceRequestForm, setShowPriceRequestForm] = useState(false)
   const [priceRequestSubmitted, setPriceRequestSubmitted] = useState(false)
   const [priceRequestValues, setPriceRequestValues] = useState({
@@ -125,6 +131,41 @@ function ProductDetails({ product, userName, onBack }) {
     setShowPriceRequestForm(true)
   }
 
+  async function openConversation() {
+    if (openingConversation.current) return
+
+    setConversationError('')
+    if (!Number.isSafeInteger(product.id) || product.id < 1) {
+      setConversationError('This product does not have a valid product ID.')
+      return
+    }
+
+    openingConversation.current = true
+    setIsOpeningConversation(true)
+
+    try {
+      const conversation = await startConversation({ productId: product.id })
+      const returnedConversationId = normalizeConversationId(conversation?.id)
+
+      if (!returnedConversationId) {
+        setConversationError('The server did not return a valid conversation ID.')
+        return
+      }
+
+      setConversationId(returnedConversationId)
+      setShowConversation(true)
+    } catch (error) {
+      setConversationError(
+        error instanceof Error
+          ? error.message
+          : 'The conversation could not be started. Please try again.',
+      )
+    } finally {
+      openingConversation.current = false
+      setIsOpeningConversation(false)
+    }
+  }
+
   if (showExporterProfile) {
     return (
       <ExporterProfile
@@ -141,6 +182,8 @@ function ProductDetails({ product, userName, onBack }) {
         exporter={product.exporter}
         importerName={userName}
         productName={product.name}
+        conversationId={conversationId}
+        currentRole="importer"
         onBack={() => setShowConversation(false)}
       />
     )
@@ -486,11 +529,17 @@ function ProductDetails({ product, userName, onBack }) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setShowConversation(true)}
+              onClick={openConversation}
+              disabled={isOpeningConversation}
             >
-              Chat with Exporter
+              {isOpeningConversation ? 'Opening conversation...' : 'Chat with Exporter'}
             </Button>
           </div>
+          {conversationError && (
+            <p className="product-details-page__notice-field-error" role="alert">
+              {conversationError}
+            </p>
+          )}
         </Card>
       </div>
 

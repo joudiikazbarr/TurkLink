@@ -1,4 +1,5 @@
 import './Card.css'
+import { forwardRef } from 'react'
 
 function Card({
   as: Element = 'div',
@@ -7,7 +8,7 @@ function Card({
   padding = 'medium',
   variant = 'default',
   ...props
-}) {
+}, ref) {
   const classes = [
     'ui-card',
     `ui-card--${variant}`,
@@ -15,7 +16,7 @@ function Card({
     className,
   ].filter(Boolean).join(' ')
 
-  return <Element {...props} className={classes}>{children}</Element>
+  return <Element ref={ref} {...props} className={classes}>{children}</Element>
 }
 
-export default Card
+export default forwardRef(Card)

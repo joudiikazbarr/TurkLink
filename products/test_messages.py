@@ -136,6 +136,12 @@ class MessagingTestCase(TestCase):
     def assertNoMessageSaved(self):
         self.assertEqual(Message.objects.count(), 4)
 
+    def set_conversation_updated_at(self, value):
+        Conversation.objects.filter(id=self.conversation.id).update(updated_at=value)
+
+    def conversation_updated_at(self):
+        return Conversation.objects.get(id=self.conversation.id).updated_at
+
 
 class RetrieveMessagesTests(MessagingTestCase):
     def test_participant_gets_the_conversation_messages_oldest_first(self):
@@ -342,6 +348,97 @@ class SendMessageTests(MessagingTestCase):
 
         self.assertEqual(response.status_code, 403)
         self.assertNoMessageSaved()
+
+
+class MessageLengthTests(MessagingTestCase):
+    """Product Owner decision: at most 1024 characters, counted after
+    surrounding whitespace is removed."""
+
+    def test_message_of_exactly_1024_characters_is_accepted(self):
+        text = 'a' * 1024
+
+        response = self.send(self.importer, self.conversation.id, {'message_text': text})
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['message_text'], text)
+        self.assertEqual(
+            len(Message.objects.get(id=response.json()['id']).message_text), 1024
+        )
+
+    def test_message_of_1025_characters_is_refused(self):
+        response = self.send(
+            self.importer, self.conversation.id, {'message_text': 'a' * 1025}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {'message_text': ['Ensure this field has no more than 1024 characters.']},
+        )
+        self.assertNoMessageSaved()
+
+    def test_length_is_counted_after_trimming_surrounding_whitespace(self):
+        text = 'a' * 1024
+
+        response = self.send(
+            self.importer, self.conversation.id, {'message_text': f'  \n {text} \t '}
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['message_text'], text)
+
+
+class ConversationActivityTests(MessagingTestCase):
+    """Sending a message updates the conversation's updated_at, so a
+    conversation list can show the most recent activity first."""
+
+    OLD = datetime.datetime(2000, 1, 1, tzinfo=datetime.timezone.utc)
+
+    def setUp(self):
+        super().setUp()
+        self.set_conversation_updated_at(self.OLD)
+
+    def test_sending_a_message_updates_the_conversation(self):
+        response = self.send(
+            self.exporter, self.conversation.id, {'message_text': 'Quote attached soon.'}
+        )
+
+        self.assertEqual(response.status_code, 201)
+        message = Message.objects.get(id=response.json()['id'])
+        updated_at = self.conversation_updated_at()
+        self.assertGreater(updated_at, self.OLD)
+        self.assertEqual(updated_at, message.created_at)
+
+    def test_sending_does_not_update_other_conversations(self):
+        Conversation.objects.filter(id=self.empty_conversation.id).update(updated_at=self.OLD)
+
+        self.send(self.importer, self.conversation.id, {'message_text': 'Hello'})
+
+        self.assertEqual(
+            Conversation.objects.get(id=self.empty_conversation.id).updated_at, self.OLD
+        )
+
+    def test_refused_message_does_not_update_the_conversation(self):
+        for payload in ({'message_text': 'a' * 1025}, {'message_text': '   '}, {}):
+            with self.subTest(payload=payload):
+                response = self.send(self.importer, self.conversation.id, payload)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(self.conversation_updated_at(), self.OLD)
+
+    def test_non_participant_request_does_not_update_the_conversation(self):
+        response = self.send(
+            self.other_exporter, self.conversation.id, {'message_text': 'Intrusion'}
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.conversation_updated_at(), self.OLD)
+
+    def test_reading_messages_does_not_update_the_conversation(self):
+        response = self.get_messages(self.importer, self.conversation.id)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.conversation_updated_at(), self.OLD)
 
 
 class StartConversationThenMessageTests(MessagingTestCase):

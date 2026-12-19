@@ -465,8 +465,17 @@ class MessageSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class MessageCreateSerializer(serializers.Serializer):
-    """The body of a new text message. Surrounding spaces are removed and
-    an empty message is refused."""
+# Product Owner decision: a text message is at most 1024 characters,
+# counted after surrounding whitespace is removed.
+MESSAGE_TEXT_MAX_LENGTH = 1024
 
-    message_text = serializers.CharField(trim_whitespace=True)
+
+class MessageCreateSerializer(serializers.Serializer):
+    """The body of a new text message. Surrounding spaces are removed
+    first; an empty message, or one longer than MESSAGE_TEXT_MAX_LENGTH
+    characters, is refused."""
+
+    message_text = serializers.CharField(
+        trim_whitespace=True,
+        max_length=MESSAGE_TEXT_MAX_LENGTH
+    )

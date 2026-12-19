@@ -1,7 +1,7 @@
 import logging
 
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Q, Subquery
 from django.core.exceptions import ObjectDoesNotExist
 
 from rest_framework import status
@@ -661,11 +661,21 @@ class ConversationMessagesView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        message = Message.objects.create(
-            conversation=conversation,
-            sender_company=company,
-            message_text=serializer.validated_data["message_text"]
-        )
+        # The new message and the conversation's last activity are saved
+        # together: updated_at is set to the message's own created_at, as
+        # stored by the database, so both always show the same time.
+        with transaction.atomic():
+            message = Message.objects.create(
+                conversation=conversation,
+                sender_company=company,
+                message_text=serializer.validated_data["message_text"]
+            )
+
+            Conversation.objects.filter(id=conversation.id).update(
+                updated_at=Subquery(
+                    Message.objects.filter(id=message.id).values("created_at")[:1]
+                )
+            )
 
         message = Message.objects.select_related(
             "sender_company__profile"

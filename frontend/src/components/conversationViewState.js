@@ -92,12 +92,32 @@ export function finishConversationRefresh(refreshingRef) {
 // characters, counted after surrounding whitespace is removed.
 export const MESSAGE_MAX_LENGTH = 1024
 
-// Counts characters the way the server does (Python counts Unicode code
-// points), so an emoji counts as one character. JavaScript's
-// string.length would count many emoji as two.
+// The characters the server trims from a message: Python's str.strip()
+// removes exactly the characters for which str.isspace() is true.
+// JavaScript's trim() uses a different set: it keeps U+001C-U+001F and
+// U+0085, which Python removes, and removes U+FEFF (zero-width no-break
+// space), which Python keeps. All of them are single UTF-16 code units.
+const SERVER_WHITESPACE = new Set([
+  0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0,
+  0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
+  0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
+])
+
+// Removes surrounding whitespace exactly as the server does.
+export function trimMessageText(text) {
+  if (typeof text !== 'string') return ''
+  let start = 0
+  let end = text.length
+  while (start < end && SERVER_WHITESPACE.has(text.charCodeAt(start))) start += 1
+  while (end > start && SERVER_WHITESPACE.has(text.charCodeAt(end - 1))) end -= 1
+  return text.slice(start, end)
+}
+
+// Counts characters the way the server does: after trimming, by Unicode
+// code point (as Python's len() does), so an emoji counts as one
+// character. JavaScript's string.length would count many emoji as two.
 export function getMessageLength(text) {
-  if (typeof text !== 'string') return 0
-  return Array.from(text.trim()).length
+  return Array.from(trimMessageText(text)).length
 }
 
 // Returns an error message for a draft that cannot be sent, or '' when the

@@ -2,6 +2,7 @@ import { getCsrfToken } from './authService.js'
 import {
   MESSAGE_MAX_LENGTH,
   getMessageLength,
+  trimMessageText,
 } from '../components/conversationViewState.js'
 
 export class ConversationApiError extends Error {
@@ -136,9 +137,7 @@ export async function getConversationMessages(conversationId) {
 export async function sendConversationMessage(conversationId, messageText) {
   const normalizedConversationId = normalizeConversationId(conversationId)
 
-  const trimmedMessage = typeof messageText === 'string'
-    ? messageText.trim()
-    : ''
+  const trimmedMessage = trimMessageText(messageText)
 
   if (!trimmedMessage) {
     throw new ConversationApiError('Message text cannot be empty.', 400)

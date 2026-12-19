@@ -13,6 +13,7 @@ import {
   mapConversationMessages,
   mergeConversationMessages,
   normalizeConversationId,
+  trimMessageText,
   tryStartConversationRefresh,
 } from './conversationViewState.js'
 
@@ -228,4 +229,52 @@ test('allows drafts of 1 to 1024 characters only', () => {
   assert.equal(getMessageDraftError('\u{1F600}'.repeat(1025)), tooLong)
   assert.equal(getMessageDraftError(''), 'Enter a message before sending.')
   assert.equal(getMessageDraftError(' \n\t '), 'Enter a message before sending.')
+})
+
+// Every character Python 3's str.strip() removes (str.isspace() is true),
+// listed from Python 3.13: the server trims messages with str.strip().
+const PYTHON_WHITESPACE = [
+  0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0,
+  0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
+  0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
+]
+
+test('trims exactly the characters the server trims, across all of Unicode', () => {
+  const trimmed = []
+  for (let codePoint = 0; codePoint <= 0x10ffff; codePoint += 1) {
+    if (codePoint >= 0xd800 && codePoint <= 0xdfff) continue
+    if (trimMessageText(String.fromCodePoint(codePoint)) === '') trimmed.push(codePoint)
+  }
+  assert.deepEqual(trimmed, PYTHON_WHITESPACE)
+})
+
+test('trims differently from JavaScript trim() where Python does', () => {
+  // Python removes U+001C-U+001F and U+0085; JavaScript's trim() keeps them.
+  assert.equal(trimMessageText('\x1c\x1d\x1e\x1f\x85Hi\x85\x1f'), 'Hi')
+  // Python keeps U+FEFF (zero-width no-break space); trim() removes it.
+  assert.equal(trimMessageText('\ufeffHi\ufeff'), '\ufeffHi\ufeff')
+  // Whitespace inside the message is kept.
+  assert.equal(trimMessageText(' \u3000Hello\u3000 there\n\t'), 'Hello\u3000 there')
+  assert.equal(trimMessageText(undefined), '')
+})
+
+test('applies the 1 to 1024 rule to the same edge cases as the server', () => {
+  const tooLong = 'Messages can be at most 1024 characters.'
+  const empty = 'Enter a message before sending.'
+  const a1024 = 'a'.repeat(1024)
+
+  // The server counts U+FEFF, so it can push a message over the limit.
+  assert.equal(getMessageLength(`\ufeff${a1024}`), 1025)
+  assert.equal(getMessageDraftError(`\ufeff${a1024}`), tooLong)
+  assert.equal(getMessageDraftError(`\ufeff${'a'.repeat(1023)}`), '')
+  assert.equal(getMessageDraftError('\ufeff'), '')
+  // The server removes U+001C-U+001F and U+0085 before counting.
+  assert.equal(getMessageLength(`\x1c\x85${a1024}\x1f\u2028`), 1024)
+  assert.equal(getMessageDraftError(`\x1c\x85${a1024}\x1f\u2028`), '')
+  assert.equal(getMessageDraftError('\x1c\x1d\x1e\x1f\x85'), empty)
+  assert.equal(getMessageDraftError('\u00a0\u2000\u3000\u205f'), empty)
+  // Combining characters count separately, as in Python.
+  assert.equal(getMessageLength('e\u0301'), 2)
+  assert.equal(getMessageDraftError('e\u0301'.repeat(512)), '')
+  assert.equal(getMessageDraftError(`${'e\u0301'.repeat(512)}x`), tooLong)
 })

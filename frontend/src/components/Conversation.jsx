@@ -24,6 +24,7 @@ import {
   mapConversationMessages,
   mergeConversationMessages,
   normalizeConversationId,
+  trimMessageText,
   tryStartConversationRefresh,
   finishConversationRefresh,
 } from './conversationViewState.js'
@@ -209,7 +210,7 @@ function Conversation({
     event.preventDefault()
     if (sendingMessage.current) return
 
-    const text = messageDraft.trim()
+    const text = trimMessageText(messageDraft)
     setSendError('')
 
     const draftError = getMessageDraftError(messageDraft)

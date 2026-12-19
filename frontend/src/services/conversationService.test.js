@@ -284,3 +284,29 @@ test('shows the server message_text error for a refused message', async () => {
       && error.message === 'Ensure this field has no more than 1024 characters.',
   )
 })
+
+test('trims the message exactly as the server does before sending', async () => {
+  const calls = captureRequest(201, { id: 47 })
+
+  await sendConversationMessage(12, '\x1c\x85 Hello\ufeff \x1f')
+
+  assert.deepEqual(JSON.parse(calls[0].options.body), { message_text: 'Hello\ufeff' })
+})
+
+test('refuses messages the server would refuse for trimming edge cases', async () => {
+  let requested = false
+  globalThis.fetch = async () => {
+    requested = true
+  }
+
+  await assert.rejects(
+    sendConversationMessage(12, '\x1c\x1d\x85'),
+    (error) => error.status === 400 && error.message === 'Message text cannot be empty.',
+  )
+  await assert.rejects(
+    sendConversationMessage(12, `\ufeff${'a'.repeat(1024)}`),
+    (error) => error.status === 400
+      && error.message === 'Messages can be at most 1024 characters.',
+  )
+  assert.equal(requested, false)
+})

@@ -1,5 +1,8 @@
 from django.contrib.auth import authenticate, get_user_model
+from django.db import transaction
 from rest_framework import serializers
+
+from products.models import Profile, Company
 
 User = get_user_model()
 
@@ -16,6 +19,13 @@ class RegisterSerializer(serializers.ModelSerializer):
         write_only=True
     )
 
+    company_name = serializers.CharField(
+        max_length=150,
+        required=False,
+        allow_blank=False,
+        write_only=True
+    )
+
     class Meta:
         model = User
         fields = (
@@ -23,6 +33,7 @@ class RegisterSerializer(serializers.ModelSerializer):
             'email',
             'password',
             'role',
+            'company_name',
         )
 
     def validate_email(self, value):
@@ -32,9 +43,22 @@ class RegisterSerializer(serializers.ModelSerializer):
             )
         return value
 
+    def validate(self, attrs):
+        role = attrs.get('role')
+        company_name = attrs.get('company_name')
+
+        if role == User.Role.EXPORTER and not company_name:
+            raise serializers.ValidationError({
+                'company_name': 'Company name is required for exporters.'
+            })
+
+        return attrs
+
+    @transaction.atomic
     def create(self, validated_data):
         email = validated_data.pop('email')
         password = validated_data.pop('password')
+        company_name = validated_data.pop('company_name', None)
 
         user = User.objects.create_user(
             username=email,
@@ -42,6 +66,18 @@ class RegisterSerializer(serializers.ModelSerializer):
             password=password,
             **validated_data
         )
+
+        if user.role == User.Role.EXPORTER:
+            profile = Profile.objects.create(
+                user=user,
+                full_name=user.first_name,
+                role=user.role
+            )
+
+            Company.objects.create(
+                profile=profile,
+                company_name=company_name
+            )
 
         return user
 

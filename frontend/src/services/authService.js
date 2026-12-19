@@ -11,12 +11,18 @@ export function getCsrfToken() {
 
 // Error carrying the HTTP status, so callers can tell
 // "not signed in" (401) apart from other failures.
+// fieldErrors maps form fields (fullName, companyName) to backend messages.
 export class AuthError extends Error {
-  constructor(message, status) {
+  constructor(message, status, fieldErrors = {}) {
     super(message)
     this.name = 'AuthError'
     this.status = status
+    this.fieldErrors = fieldErrors
   }
+}
+
+function firstMessage(value) {
+  return Array.isArray(value) ? value[0] : value
 }
 
 // Send requests to Django.
@@ -41,14 +47,24 @@ async function authRequest(endpoint, options = {}) {
   const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
+    const fieldErrors = {}
+    const fullNameError = firstMessage(data.full_name)
+    const companyNameError = firstMessage(data.company_name)
+
+    if (fullNameError) fieldErrors.fullName = fullNameError
+    if (companyNameError) fieldErrors.companyName = companyNameError
+
     throw new AuthError(
       data.detail ||
       data.non_field_errors?.[0] ||
       data.email?.[0] ||
       data.password?.[0] ||
       data.role?.[0] ||
+      fullNameError ||
+      companyNameError ||
       'Something went wrong. Please try again.',
-      response.status
+      response.status,
+      fieldErrors
     )
   }
 
@@ -56,15 +72,22 @@ async function authRequest(endpoint, options = {}) {
 }
 
 // Register a new account.
-export function register({ fullName, email, password, role }) {
+export function register({ fullName, companyName, email, password, role }) {
+  const normalizedRole = role.toLowerCase()
+  const payload = {
+    full_name: fullName,
+    email,
+    password,
+    role: normalizedRole,
+  }
+
+  if (normalizedRole === 'exporter') {
+    payload.company_name = companyName
+  }
+
   return authRequest('/register/', {
     method: 'POST',
-    body: JSON.stringify({
-      full_name: fullName,
-      email,
-      password,
-      role: role.toLowerCase(),
-    }),
+    body: JSON.stringify(payload),
   })
 }
 

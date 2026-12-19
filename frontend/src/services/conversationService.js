@@ -34,6 +34,13 @@ function getDetailMessage(data) {
     : null
 }
 
+/**
+ * Starts (or reopens) the conversation between the signed-in Importer and an
+ * Exporter: POST /api/v1/conversations/ (API_CONTRACTS.md 9.2, JN-60).
+ * Send exactly one of productId (Product Details) or exporterId (Exporter
+ * Profile). The backend returns 201 for a new conversation and 200 when the
+ * Importer-Exporter pair already has one.
+ */
 export async function startConversation({ productId, exporterId } = {}) {
   const hasProduct = productId !== undefined && productId !== null
   const hasExporter = exporterId !== undefined && exporterId !== null

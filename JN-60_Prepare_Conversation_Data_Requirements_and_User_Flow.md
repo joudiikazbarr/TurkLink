@@ -75,6 +75,22 @@ either entry point.
 For both flows, the conversation can be created directly without
 submitting a Price Request first.
 
+### Product Owner Decisions
+
+-   **One conversation per Importer-Exporter pair.** Both flows open the
+    same conversation for the same Importer and Exporter, whichever
+    product or profile they start from.
+-   **Unavailable products:** a conversation can be started even when the
+    related product is unavailable.
+-   **Exporter Profile entry point:** the conversation is started from the
+    Exporter Profile with the Exporter's ID alone. No product is
+    required. The Exporter Profile data includes `exporterId`, and
+    `GET /api/v1/exporters/{exporter_id}/` returns the same profile.
+-   **Simultaneous requests (accepted MVP limitation):** no database
+    unique constraint is added for the Importer-Exporter pair. Two
+    simultaneous first requests for the same pair could therefore create
+    two conversations.
+
 ## 4. Dependencies
 
 This task depends on:

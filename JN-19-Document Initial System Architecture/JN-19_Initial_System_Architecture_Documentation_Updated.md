@@ -72,11 +72,6 @@ The Importer interface includes the following components:
   Image & File Sharing    Must Have               Send and receive images
                                                   and files through chat.
 
-  Shopping Cart           Should Have             Collect selected
-                                                  products. Each product
-                                                  must have its own
-                                                  separate price request.
-
   Notifications           Should Have             Receive relevant
                                                   notifications.
 
@@ -86,6 +81,9 @@ The Importer interface includes the following components:
   Settings                Should Have             Manage account
                                                   settings.
   -----------------------------------------------------------------------
+
+**Product Owner decision:** The Shopping Cart is out of scope for the
+MVP and is not an Importer component.
 
 ### 2.3. Exporter Components
 
@@ -150,7 +148,6 @@ The frontend supports the following functionalities:
 -   Product Browsing and Searching.
 -   Product Details Display.
 -   Product Comparison.
--   Shopping Cart.
 -   Price Request Submission.
 -   Chat and Messaging.
 -   Image and File Sharing.
@@ -177,7 +174,6 @@ The backend handles the application's main operations, including:
 -   Price Request Management.
 -   Chat and Messaging.
 -   Image and File Sharing.
--   Shopping Cart Management.
 -   Profile and Settings Management.
 -   Notifications.
 
@@ -204,7 +200,6 @@ The stored information includes:
 -   Price Requests.
 -   Conversations and Messages.
 -   Images and File Information.
--   Shopping Cart Data.
 -   Notifications.
 
 ## 4. System Architecture Diagram
@@ -271,8 +266,8 @@ how the frontend, backend, database, and file storage are connected.
 
 Each price request must be associated with a specific product.
 
-Each product has its own independent price request. The Shopping Cart
-does not create a collective or combined price request.
+Each product has its own independent price request. Collective or
+combined price requests are not supported.
 
 ### 5.5. Chat and Messaging Flow
 
@@ -296,14 +291,11 @@ platform.
 Chat is independent of the Price Request workflow. A Price Request is
 not required before starting a conversation.
 
-### 5.6. Shopping Cart Flow
+### 5.6. Shopping Cart Flow (Removed)
 
-1.  The Importer selects products and adds them to the Shopping Cart.
-2.  The selected products are collected in the cart.
-3.  The Importer can submit an individual price request for each
-    product.
-
-The Shopping Cart does not generate a combined price request.
+The Shopping Cart is out of scope for the MVP (Product Owner decision).
+There is no cart flow. Section numbering is kept so that references to
+later sections remain valid.
 
 ### 5.7. Image and File Storage Flow
 

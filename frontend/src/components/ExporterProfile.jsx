@@ -2,18 +2,54 @@ import { useState } from 'react'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import Conversation from './Conversation.jsx'
+import Alert from './ui/Alert.jsx'
+import { startConversation } from '../services/conversationService.js'
+import { normalizeConversationId } from './conversationViewState.js'
 
 function ExporterProfile({ exporter, userName, onBack }) {
   const [showConversation, setShowConversation] = useState(false)
+  const [isStartingConversation, setIsStartingConversation] = useState(false)
+  const [conversationError, setConversationError] = useState('')
+  const [conversationId, setConversationId] = useState(null)
   const profile = exporter || {}
   const companyName = profile.companyName || 'Exporter'
   const displayValue = (value) => (value ? value : 'Not provided')
+
+  async function openConversation() {
+    if (isStartingConversation) return
+    if (!Number.isSafeInteger(profile.exporterId)) {
+      setConversationError('This exporter profile cannot start a conversation right now.')
+      return
+    }
+    setIsStartingConversation(true)
+    setConversationError('')
+    try {
+      // Product Owner decision: the Exporter Profile starts the conversation
+      // with exporter_id alone, independently of any product.
+      const conversation = await startConversation({ exporterId: profile.exporterId })
+      const returnedConversationId = normalizeConversationId(conversation?.id)
+      if (!returnedConversationId) {
+        setConversationError('The server did not return a valid conversation ID.')
+        return
+      }
+      setConversationId(returnedConversationId)
+      setShowConversation(true)
+    } catch (error) {
+      setConversationError(
+        error instanceof Error ? error.message : 'The conversation could not be started. Please try again.',
+      )
+    } finally {
+      setIsStartingConversation(false)
+    }
+  }
 
   if (showConversation) {
     return (
       <Conversation
         exporter={profile}
         importerName={userName}
+        conversationId={conversationId}
+        currentRole="importer"
         onBack={() => setShowConversation(false)}
       />
     )
@@ -216,11 +252,13 @@ function ExporterProfile({ exporter, userName, onBack }) {
             <Button
               type="button"
               variant="primary"
-              onClick={() => setShowConversation(true)}
+              onClick={openConversation}
+              disabled={isStartingConversation}
             >
               Chat with Exporter
             </Button>
           </div>
+          {conversationError && <Alert variant="error">{conversationError}</Alert>}
         </Card>
       </div>
     </section>

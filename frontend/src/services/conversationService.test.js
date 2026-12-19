@@ -19,8 +19,17 @@ function mockResponse(status, data) {
   }
 }
 
+function captureRequest(status, data) {
+  const calls = []
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options })
+    return mockResponse(status, data)
+  }
+  return calls
+}
+
 beforeEach(() => {
-  globalThis.document = { cookie: '' }
+  globalThis.document = { cookie: 'csrftoken=abc123' }
 })
 
 afterEach(() => {
@@ -28,55 +37,80 @@ afterEach(() => {
   globalThis.document = originalDocument
 })
 
-test('starts a conversation with a product ID and CSRF header', async () => {
-  globalThis.document.cookie = 'theme=dark; csrftoken=csrf%2Ftoken%3D'
-  const created = { id: 12 }
-  let request
-  globalThis.fetch = async (url, options) => {
-    request = { url, options }
-    return mockResponse(201, created)
-  }
+test('starts a conversation from Product Details with product_id', async () => {
+  const calls = captureRequest(201, { id: 5, product_id: 7 })
 
-  assert.deepEqual(await startConversation({ productId: 7 }), created)
-  assert.equal(request.url, '/api/v1/conversations/')
-  assert.equal(request.options.method, 'POST')
-  assert.equal(request.options.credentials, 'include')
-  assert.equal(request.options.headers.Accept, 'application/json')
-  assert.equal(request.options.headers['Content-Type'], 'application/json')
-  assert.equal(request.options.headers['X-CSRFToken'], 'csrf/token=')
-  assert.deepEqual(JSON.parse(request.options.body), { product_id: 7 })
+  const result = await startConversation({ productId: 7 })
+
+  assert.deepEqual(result, { id: 5, product_id: 7 })
+  assert.equal(calls[0].url, '/api/v1/conversations/')
+  assert.equal(calls[0].options.method, 'POST')
+  assert.equal(calls[0].options.credentials, 'include')
+  assert.equal(calls[0].options.headers.Accept, 'application/json')
+  assert.equal(calls[0].options.headers['Content-Type'], 'application/json')
+  assert.equal(calls[0].options.headers['X-CSRFToken'], 'abc123')
+  assert.deepEqual(JSON.parse(calls[0].options.body), { product_id: 7 })
 })
 
-test('starts a conversation with an exporter ID', async () => {
-  let request
-  globalThis.fetch = async (url, options) => {
-    request = { url, options }
-    return mockResponse(200, { id: 12 })
-  }
+test('starts a conversation from an Exporter Profile with exporter_id only', async () => {
+  const calls = captureRequest(201, { id: 6, product_id: null })
 
-  await startConversation({ exporterId: 9 })
-  assert.equal(request.options.credentials, 'include')
-  assert.equal(request.options.headers['X-CSRFToken'], undefined)
-  assert.deepEqual(JSON.parse(request.options.body), { exporter_id: 9 })
+  await startConversation({ exporterId: 12 })
+
+  assert.deepEqual(JSON.parse(calls[0].options.body), { exporter_id: 12 })
+  assert.equal(calls[0].options.credentials, 'include')
+  assert.equal(calls[0].options.headers['X-CSRFToken'], 'abc123')
 })
 
-test('rejects missing or both conversation identifiers before making a request', async () => {
-  let requested = false
-  globalThis.fetch = async () => {
-    requested = true
-  }
+test('an existing conversation for the pair (200) is returned', async () => {
+  captureRequest(200, { id: 5 })
+  assert.deepEqual(await startConversation({ exporterId: 12 }), { id: 5 })
+})
 
-  await assert.rejects(
-    startConversation(),
-    (error) => error instanceof TypeError
-      && error.message === 'Provide exactly one of productId or exporterId.',
-  )
-  await assert.rejects(
-    startConversation({ productId: 7, exporterId: 9 }),
-    (error) => error instanceof TypeError
-      && error.message === 'Provide exactly one of productId or exporterId.',
-  )
-  assert.equal(requested, false)
+test('requires exactly one of productId or exporterId', async () => {
+  globalThis.fetch = async () => assert.fail('must not call the API')
+  await assert.rejects(startConversation({}), TypeError)
+  await assert.rejects(startConversation({ productId: 1, exporterId: 2 }), TypeError)
+  await assert.rejects(startConversation({ exporterId: null }), TypeError)
+})
+
+test('starts a conversation without a CSRF cookie', async () => {
+  globalThis.document.cookie = ''
+  const calls = captureRequest(201, { id: 5 })
+
+  await startConversation({ productId: 7 })
+
+  assert.equal(calls[0].options.headers['X-CSRFToken'], undefined)
+})
+
+test('maps backend conversation-start errors to readable messages', async () => {
+  captureRequest(400, { detail: 'Exporter company was not found.' })
+  await assert.rejects(startConversation({ exporterId: 3 }), (error) => (
+    error instanceof ConversationApiError && error.status === 400
+      && error.message === 'Exporter company was not found.'
+  ))
+
+  captureRequest(400, { product_id: ['Invalid pk "9" - object does not exist.'] })
+  await assert.rejects(startConversation({ productId: 9 }), (error) => (
+    error.status === 400 && error.message === 'The conversation could not be started. Please try again.'
+  ))
+
+  captureRequest(403, { detail: 'Only importers can start conversations.' })
+  await assert.rejects(startConversation({ productId: 1 }), (error) => (
+    error.status === 403 && error.message === 'Only importers can start conversations.'
+  ))
+
+  captureRequest(403, { detail: 'Authentication credentials were not provided.' })
+  await assert.rejects(startConversation({ productId: 1 }), (error) => (
+    error.message === 'Your session has expired. Please sign in again.'
+  ))
+})
+
+test('maps conversation-start network failures to a status-zero error', async () => {
+  globalThis.fetch = async () => { throw new Error('offline') }
+  await assert.rejects(startConversation({ productId: 1 }), (error) => (
+    error instanceof ConversationApiError && error.status === 0
+  ))
 })
 
 test('gets conversation messages', async () => {
@@ -176,14 +210,14 @@ test('rejects an empty message before making a request', async () => {
 })
 
 test('maps conversation 401 and 403 errors', async () => {
-  globalThis.fetch = async () => mockResponse(401, { detail: 'Unauthorized' })
+  captureRequest(401, { detail: 'Unauthorized' })
   await assert.rejects(
     getConversationMessages(12),
     (error) => error.status === 401
       && error.message === 'Your session has expired. Please sign in again.',
   )
 
-  globalThis.fetch = async () => mockResponse(403, { detail: 'Forbidden' })
+  captureRequest(403, { detail: 'Forbidden' })
   await assert.rejects(
     getConversationMessages(12),
     (error) => error.status === 403
@@ -191,7 +225,7 @@ test('maps conversation 401 and 403 errors', async () => {
   )
 })
 
-test('maps network failures', async () => {
+test('maps message network failures', async () => {
   globalThis.fetch = async () => {
     throw new Error('offline')
   }

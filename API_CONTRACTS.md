@@ -215,8 +215,8 @@ endpoint.
 -   Each Price Request must be associated with exactly one product.
 -   The associated Exporter is determined by the selected product.
 -   The Importer is the authenticated user.
--   A Shopping Cart must not create a combined or collective Price
-    Request.
+-   One Price Request concerns one product only; combined or collective
+    Price Requests are not supported.
 
 ### 7.2. View My Price Requests
 
@@ -251,34 +251,11 @@ products.
 **Scope restriction:** Price Requests must not be treated as Orders.
 Orders Management is outside the documented MVP scope.
 
-## 8. Shopping Cart APIs --- Should Have
+## 8. Shopping Cart APIs --- Removed (Out of MVP Scope)
 
-### 8.1. View Cart
-
-**Endpoint:** `GET /api/v1/cart/`
-
-**Authentication:** Required.
-
-**Role:** Importer only.
-
-### 8.2. Add Product to Cart
-
-**Endpoint:** `POST /api/v1/cart/items/`
-
-**Authentication:** Required.
-
-**Role:** Importer only.
-
-### 8.3. Remove Product from Cart
-
-**Endpoint:** `DELETE /api/v1/cart/items/{item_id}/`
-
-**Authentication:** Required.
-
-**Role:** Importer only.
-
-**Important:** The Shopping Cart must not provide a combined Price
-Request operation.
+**Product Owner decision:** The Shopping Cart is out of scope for the
+MVP. No cart endpoints are part of this contract. Section numbering is
+kept so that references to later sections remain valid.
 
 ## 9. Messaging APIs
 
@@ -449,7 +426,7 @@ The backend must enforce the following rules:
 6.  Only conversation participants can access conversation messages and
     attachments.
 7.  Users can update only their own profiles and settings.
-8.  Users can access only their own notifications and Shopping Cart.
+8.  Users can access only their own notifications.
 9.  File access must be authorized.
 10. Unauthorized access attempts must be handled appropriately.
 
@@ -463,7 +440,8 @@ The following features are outside the current MVP scope:
 -   Multi-language Support.
 -   AI Product Recommendations.
 -   AI Translation.
--   Collective Price Requests from the Shopping Cart.
+-   Shopping Cart (Product Owner decision).
+-   Collective or combined Price Requests.
 -   Mandatory Price Request before starting a conversation.
 -   Restricting product comparison to the same Exporter or category.
 

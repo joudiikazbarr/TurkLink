@@ -8,6 +8,7 @@ import ProductImage from './ProductImage.jsx'
 import { submitPriceRequest } from '../services/priceRequestService.js'
 import { startConversation } from '../services/conversationService.js'
 import { normalizeConversationId } from './conversationViewState.js'
+import Alert from './ui/Alert.jsx'
 
 const PRICE_REQUEST_MESSAGE_MAX_LENGTH = 500
 
@@ -15,7 +16,7 @@ function ProductDetails({ product, userName, onBack }) {
   const [showExporterProfile, setShowExporterProfile] = useState(false)
   const [showConversation, setShowConversation] = useState(false)
   const [conversationId, setConversationId] = useState(null)
-  const [isOpeningConversation, setIsOpeningConversation] = useState(false)
+  const [isStartingConversation, setIsStartingConversation] = useState(false)
   const [conversationError, setConversationError] = useState('')
   const openingConversation = useRef(false)
   const [showPriceRequestForm, setShowPriceRequestForm] = useState(false)
@@ -141,7 +142,7 @@ function ProductDetails({ product, userName, onBack }) {
     }
 
     openingConversation.current = true
-    setIsOpeningConversation(true)
+    setIsStartingConversation(true)
 
     try {
       const conversation = await startConversation({ productId: product.id })
@@ -162,7 +163,7 @@ function ProductDetails({ product, userName, onBack }) {
       )
     } finally {
       openingConversation.current = false
-      setIsOpeningConversation(false)
+      setIsStartingConversation(false)
     }
   }
 
@@ -530,16 +531,12 @@ function ProductDetails({ product, userName, onBack }) {
               type="button"
               variant="outline"
               onClick={openConversation}
-              disabled={isOpeningConversation}
+              disabled={isStartingConversation}
             >
-              {isOpeningConversation ? 'Opening conversation...' : 'Chat with Exporter'}
+              {isStartingConversation ? 'Opening conversation...' : 'Chat with Exporter'}
             </Button>
           </div>
-          {conversationError && (
-            <p className="product-details-page__notice-field-error" role="alert">
-              {conversationError}
-            </p>
-          )}
+          {conversationError && <Alert variant="error">{conversationError}</Alert>}
         </Card>
       </div>
 

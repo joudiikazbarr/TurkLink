@@ -7,6 +7,12 @@
 **Responsible:** Frontend  
 **Task Type:** Documentation
 
+> **Status: Out of MVP scope (Product Owner decision).**
+> The Product Owner has decided that the Shopping Cart is out of scope for the MVP.
+> This document is kept only as a historical record of the analysis. It is **not** a
+> requirement for the MVP. No Shopping Cart page, API or data model should be built,
+> and the Shopping Cart is not part of `API_CONTRACTS.md`.
+
 ---
 
 ## 1. Objective

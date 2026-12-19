@@ -4,12 +4,13 @@ from rest_framework import serializers
 from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
+from django.contrib.auth import get_user_model
 from supabase import create_client
 
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import serializers
 
-from .models import Category, Company, Product, RFQ
+from .models import Category, Company, Conversation, Product, RFQ
 from .storage import get_storage_bucket
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,8 @@ class ExporterProfileSerializer(serializers.ModelSerializer):
     (frontend/src/components/ExporterProfile.jsx). Every value is read
     from an existing column; the schema is unchanged:
 
+    exporterId      profiles.user_id (the exporter's user ID, used as
+                    exporter_id by POST /api/v1/conversations/)
     companyName     companies.company_name
     country         companies.country
     businessAddress companies.address
@@ -199,6 +202,11 @@ class ExporterProfileSerializer(serializers.ModelSerializer):
     phone           profiles.phone_number
     email           accounts_user.email
     """
+
+    exporterId = serializers.IntegerField(
+        source="profile.user_id",
+        read_only=True
+    )
 
     companyName = serializers.CharField(
         source="company_name",
@@ -230,6 +238,7 @@ class ExporterProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = Company
         fields = [
+            "exporterId",
             "companyName",
             "country",
             "contactPerson",
@@ -243,7 +252,7 @@ class ProductDetailSerializer(ProductListSerializer):
     description = serializers.CharField(read_only=True)
 
     exporter = ExporterProfileSerializer(
-        source="company",
+        source="exporter.profile.company",
         read_only=True
     )
 
@@ -371,3 +380,47 @@ class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
             return obj.buyer_company.profile.full_name
         except ObjectDoesNotExist:
             return None
+
+
+User = get_user_model()
+
+
+class ConversationCreateSerializer(serializers.Serializer):
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(),
+        required=False
+    )
+
+    exporter_id = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(role='exporter'),
+        required=False
+    )
+
+    def validate(self, attrs):
+        product = attrs.get('product_id')
+        exporter = attrs.get('exporter_id')
+
+        if bool(product) == bool(exporter):
+            raise serializers.ValidationError(
+                "Provide exactly one of product_id or exporter_id."
+            )
+
+        return attrs
+
+
+class ConversationSerializer(serializers.ModelSerializer):
+    importer_company_id = serializers.IntegerField(read_only=True)
+    exporter_company_id = serializers.IntegerField(read_only=True)
+    product_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Conversation
+        fields = [
+            'id',
+            'importer_company_id',
+            'exporter_company_id',
+            'product_id',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = fields

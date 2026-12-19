@@ -1,7 +1,7 @@
 import logging
 
 from django.db import connection, transaction
-from django.db.models import Q, Subquery
+from django.db.models import Prefetch, Q, Subquery
 from django.core.exceptions import ObjectDoesNotExist
 
 from rest_framework import status
@@ -10,7 +10,14 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Company, Conversation, Message, Product, RFQ
+from .models import (
+    Company,
+    Conversation,
+    Message,
+    MessageAttachment,
+    Product,
+    RFQ
+)
 from .serializers import (
     ProductCreateSerializer,
     ProductUpdateSerializer,
@@ -23,9 +30,18 @@ from .serializers import (
     ConversationSerializer,
     ExporterProfileSerializer,
     MessageSerializer,
-    MessageCreateSerializer
+    MessageCreateSerializer,
+    AttachmentMessageCreateSerializer,
+    ATTACHMENT_TYPES,
+    get_attachment_extension
 )
-from .storage import upload_product_image, delete_product_image
+from .storage import (
+    upload_product_image,
+    delete_product_image,
+    upload_chat_attachment,
+    delete_chat_attachments,
+    get_chat_attachment_urls
+)
 
 logger = logging.getLogger(__name__)
 
@@ -604,9 +620,10 @@ class ExporterProfileView(APIView):
 
 class ConversationMessagesView(APIView):
     """GET and POST /api/v1/conversations/{conversation_id}/messages/
-    (API_CONTRACTS.md 9.3 and 9.4).
+    (API_CONTRACTS.md 9.3, 9.4 and 10.2).
 
-    Only the conversation's participants (its Importer company and
+    A message has text, files (multipart/form-data, field "file"), or
+    both. Only the conversation's participants (its Importer company and
     Exporter company) can read or send its messages; anyone else gets
     404, as for a conversation that does not exist.
     """
@@ -640,12 +657,40 @@ class ConversationMessagesView(APIView):
 
         messages = conversation.messages.select_related(
             "sender_company__profile"
+        ).prefetch_related(
+            self.attachments_in_order()
         ).order_by("created_at", "id")
 
         return Response(
-            MessageSerializer(messages, many=True).data,
+            self.serialize(messages),
             status=status.HTTP_200_OK
         )
+
+    def attachments_in_order(self):
+        return Prefetch(
+            "attachments",
+            queryset=MessageAttachment.objects.order_by("id")
+        )
+
+    def serialize(self, messages):
+        messages = list(messages)
+        urls = get_chat_attachment_urls([
+            attachment.storage_path
+            for message in messages
+            for attachment in message.attachments.all()
+        ])
+
+        return MessageSerializer(
+            messages,
+            many=True,
+            context={"attachment_urls": urls}
+        ).data
+
+    def get_create_serializer(self, request):
+        if "file" in request.FILES:
+            return AttachmentMessageCreateSerializer(data=request.data)
+
+        return MessageCreateSerializer(data=request.data)
 
     def post(self, request, conversation_id):
         conversation, company = self.get_participant(request, conversation_id)
@@ -653,7 +698,7 @@ class ConversationMessagesView(APIView):
         if conversation is None:
             return self.not_found()
 
-        serializer = MessageCreateSerializer(data=request.data)
+        serializer = self.get_create_serializer(request)
 
         if not serializer.is_valid():
             return Response(
@@ -661,6 +706,75 @@ class ConversationMessagesView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        text = serializer.validated_data["message_text"]
+        files = serializer.validated_data.get("file", [])
+
+        if not files:
+            message = self.save_message(conversation, company, text, [])
+        else:
+            message = self.save_message_with_files(
+                request, conversation, company, text, files
+            )
+
+            if message is None:
+                return Response(
+                    {"detail": "The attachment could not be sent. Please try again."},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
+
+        message = Message.objects.select_related(
+            "sender_company__profile"
+        ).prefetch_related(
+            self.attachments_in_order()
+        ).get(id=message.id)
+
+        return Response(
+            self.serialize([message])[0],
+            status=status.HTTP_201_CREATED
+        )
+
+    def save_message_with_files(self, request, conversation, company, text, files):
+        """Upload the files, then save the message and its attachments.
+        On any failure nothing is kept: no message, no row, no file."""
+        attachments = []
+
+        try:
+            for file in files:
+                extension = get_attachment_extension(file.name)
+                _, content_type = ATTACHMENT_TYPES[extension]
+
+                attachments.append(MessageAttachment(
+                    file_name=file.name,
+                    file_type=content_type,
+                    storage_path=upload_chat_attachment(
+                        file, conversation.id, extension, content_type
+                    )
+                ))
+
+            return self.save_message(conversation, company, text, attachments)
+
+        except Exception:
+            # Ids only: no file names or message text in the logs.
+            logger.exception(
+                "Sending an attachment failed for user %s in conversation %s.",
+                request.user.pk,
+                conversation.id
+            )
+
+            if attachments:
+                try:
+                    delete_chat_attachments(
+                        [attachment.storage_path for attachment in attachments]
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not delete the uploaded files of a failed "
+                        "message; they may be left in Supabase Storage."
+                    )
+
+            return None
+
+    def save_message(self, conversation, company, text, attachments):
         # The new message and the conversation's last activity are saved
         # together: updated_at is set to the message's own created_at, as
         # stored by the database, so both always show the same time.
@@ -668,8 +782,12 @@ class ConversationMessagesView(APIView):
             message = Message.objects.create(
                 conversation=conversation,
                 sender_company=company,
-                message_text=serializer.validated_data["message_text"]
+                message_text=text or None
             )
+
+            for attachment in attachments:
+                attachment.message = message
+                attachment.save()
 
             Conversation.objects.filter(id=conversation.id).update(
                 updated_at=Subquery(
@@ -677,11 +795,18 @@ class ConversationMessagesView(APIView):
                 )
             )
 
-        message = Message.objects.select_related(
-            "sender_company__profile"
-        ).get(id=message.id)
+        return message
 
-        return Response(
-            MessageSerializer(message).data,
-            status=status.HTTP_201_CREATED
-        )
+
+class ConversationAttachmentsView(ConversationMessagesView):
+    """POST /api/v1/conversations/{conversation_id}/attachments/
+    (API_CONTRACTS.md 10.1): upload files to a conversation. Every
+    attachment belongs to a message (JN-81), so this sends a message with
+    the files, exactly as the messages endpoint does, but a file is
+    required. Attachments are retrieved with the messages."""
+
+    http_method_names = ["post", "options"]
+    parser_classes = [MultiPartParser]
+
+    def get_create_serializer(self, request):
+        return AttachmentMessageCreateSerializer(data=request.data)

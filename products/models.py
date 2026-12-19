@@ -246,3 +246,26 @@ class Message(models.Model):
     class Meta:
         managed = False
         db_table = 'messages'
+
+
+class MessageAttachment(models.Model):
+    """An image or file sent with a message (the message_attachments
+    table). The file itself is in Supabase Storage, at storage_path."""
+
+    id = models.BigAutoField(primary_key=True)
+
+    message = models.ForeignKey(
+        Message,
+        on_delete=models.DB_CASCADE,
+        db_column='message_id',
+        related_name='attachments'
+    )
+
+    file_name = models.CharField(max_length=255)
+    storage_path = models.TextField()
+    file_type = models.CharField(max_length=100, blank=True, null=True)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'message_attachments'

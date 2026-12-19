@@ -1,16 +1,26 @@
 import logging
+import os
 
 from rest_framework import serializers
 from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.contrib.auth import get_user_model
+from PIL import Image
 from supabase import create_client
 
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import serializers
 
-from .models import Category, Company, Conversation, Message, Product, RFQ
+from .models import (
+    Category,
+    Company,
+    Conversation,
+    Message,
+    MessageAttachment,
+    Product,
+    RFQ
+)
 from .storage import get_storage_bucket
 
 logger = logging.getLogger(__name__)
@@ -426,6 +436,23 @@ class ConversationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class MessageAttachmentSerializer(serializers.ModelSerializer):
+    """An attachment of a message (JN-81 3.1). url is a signed URL that
+    works for a limited time; it is null when it could not be created."""
+
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MessageAttachment
+        fields = ("id", "file_name", "file_type", "url")
+        read_only_fields = fields
+
+    def get_url(self, attachment):
+        return self.context.get("attachment_urls", {}).get(
+            attachment.storage_path
+        )
+
+
 class MessageSerializer(serializers.ModelSerializer):
     """A message in a conversation
     (GET/POST /api/v1/conversations/{conversation_id}/messages/,
@@ -433,7 +460,8 @@ class MessageSerializer(serializers.ModelSerializer):
 
     The fields are the message information in JN-67 (4.2). The sender is
     the participant's company; sender_role (importer or exporter) tells
-    sent and received messages apart.
+    sent and received messages apart. message_text is null for a message
+    that only has attachments.
     """
 
     conversation_id = serializers.IntegerField(read_only=True)
@@ -450,6 +478,7 @@ class MessageSerializer(serializers.ModelSerializer):
         read_only=True
     )
     sent_at = serializers.DateTimeField(source="created_at", read_only=True)
+    attachments = MessageAttachmentSerializer(many=True, read_only=True)
 
     class Meta:
         model = Message
@@ -461,6 +490,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "sender_name",
             "sender_role",
             "sent_at",
+            "attachments",
         )
         read_only_fields = fields
 
@@ -479,3 +509,87 @@ class MessageCreateSerializer(serializers.Serializer):
         trim_whitespace=True,
         max_length=MESSAGE_TEXT_MAX_LENGTH
     )
+
+
+# Product Owner decision (JN-81 section 2): only PDF, JPG, JPEG and PNG
+# files, up to 5 MB each. Extension -> (image format, or None for PDF;
+# the MIME type saved and served).
+ATTACHMENT_TYPES = {
+    "pdf": (None, "application/pdf"),
+    "jpg": ("JPEG", "image/jpeg"),
+    "jpeg": ("JPEG", "image/jpeg"),
+    "png": ("PNG", "image/png"),
+}
+ATTACHMENT_MAX_SIZE = 5 * 1024 * 1024
+
+
+def get_attachment_extension(file_name):
+    return os.path.splitext(file_name)[1].lstrip(".").lower()
+
+
+def is_attachment_content_valid(file, image_format):
+    """Whether the file's content is what its extension says. The type
+    sent by the client is not trusted."""
+    file.seek(0)
+
+    if image_format is None:
+        return file.read(5) == b"%PDF-"
+
+    try:
+        with Image.open(file, formats=[image_format]) as image:
+            image.verify()
+    except Exception:
+        # Pillow raises different errors for damaged and oversized images.
+        return False
+
+    return True
+
+
+class AttachmentMessageCreateSerializer(serializers.Serializer):
+    """The body of a message with one or more files (multipart/form-data).
+    The text is optional; its rules are the same as for a text message."""
+
+    message_text = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        max_length=MESSAGE_TEXT_MAX_LENGTH,
+        default=""
+    )
+    # The field can be repeated to send several files in one message.
+    # Empty files are refused in validate_file, with the file's name.
+    file = serializers.ListField(
+        child=serializers.FileField(allow_empty_file=True),
+        allow_empty=False
+    )
+
+    def validate_file(self, files):
+        errors = [
+            f"{file.name}: {error}"
+            for file in files
+            if (error := self.get_file_error(file))
+        ]
+
+        if errors:
+            raise serializers.ValidationError(errors)
+
+        return files
+
+    def get_file_error(self, file):
+        extension = get_attachment_extension(file.name)
+
+        if extension not in ATTACHMENT_TYPES:
+            return "Unsupported file type. Only PDF, JPG, JPEG and PNG are allowed."
+
+        if file.size == 0:
+            return "File is empty."
+
+        if file.size > ATTACHMENT_MAX_SIZE:
+            return "File exceeds the 5 MB limit."
+
+        image_format, _ = ATTACHMENT_TYPES[extension]
+
+        if not is_attachment_content_valid(file, image_format):
+            return "The file is damaged or its content does not match its type."
+
+        return None

@@ -15,13 +15,19 @@ from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIClient
 
-from .models import RFQ, Category, Company, Conversation, Message, Product, Profile
+from .models import (
+    RFQ, Category, Company, Conversation, Message, MessageAttachment, Product,
+    Profile,
+)
 
 User = get_user_model()
 
 # These models are managed=False (the tables live in Supabase), so Django
 # does not create them in the test database. Create them for the tests.
-UNMANAGED_MODELS = [Profile, Company, Category, Product, RFQ, Conversation, Message]
+UNMANAGED_MODELS = [
+    Profile, Company, Category, Product, RFQ, Conversation, Message,
+    MessageAttachment,
+]
 
 # The check on the conversations table in database/erd/turklink_erd.dbml.
 CONVERSATION_TABLE_CHECK = (
@@ -165,6 +171,7 @@ class RetrieveMessagesTests(MessagingTestCase):
             'sender_id': self.importer_company.id,
             'sender_name': 'Marmara Home Imports',
             'sender_role': 'importer',
+            'attachments': [],
         })
         # The sender role tells sent and received messages apart.
         self.assertEqual(reply['sender_id'], self.exporter_company.id)
@@ -250,6 +257,7 @@ class SendMessageTests(MessagingTestCase):
             'sender_id': self.importer_company.id,
             'sender_name': 'Marmara Home Imports',
             'sender_role': 'importer',
+            'attachments': [],
         })
         self.assertEqual(message.conversation_id, self.conversation.id)
         self.assertEqual(message.sender_company_id, self.importer_company.id)

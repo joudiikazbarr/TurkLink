@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 from django.conf import settings
@@ -6,7 +7,16 @@ from supabase import create_client
 from PIL import Image
 
 
+logger = logging.getLogger(__name__)
+
 PRODUCT_IMAGES_BUCKET = "product-images"
+
+# Must be a private bucket: chat files are only for the participants of
+# the conversation, who get short-lived signed URLs.
+CHAT_ATTACHMENTS_BUCKET = "chat-attachments"
+
+# How long a signed attachment URL works, in seconds (as for product images).
+ATTACHMENT_URL_EXPIRES_IN = 3600
 
 # Names only: the values are secrets and must never be logged.
 REQUIRED_STORAGE_SETTINGS = ("SUPABASE_URL", "SUPABASE_SECRET_KEY")
@@ -21,8 +31,8 @@ def missing_storage_settings():
     ]
 
 
-def get_storage_bucket():
-    """Supabase Storage bucket that holds the product images.
+def get_storage_bucket(name=PRODUCT_IMAGES_BUCKET):
+    """A Supabase Storage bucket; the product images one by default.
 
     Raises ImproperlyConfigured, naming the missing environment
     variables, when SUPABASE_URL or SUPABASE_SECRET_KEY is not set.
@@ -40,7 +50,7 @@ def get_storage_bucket():
         settings.SUPABASE_SECRET_KEY
     )
 
-    return supabase.storage.from_(PRODUCT_IMAGES_BUCKET)
+    return supabase.storage.from_(name)
 
 
 def upload_product_image(image):
@@ -81,3 +91,61 @@ def upload_product_image(image):
 
 def delete_product_image(file_path):
     get_storage_bucket().remove([file_path])
+
+
+def upload_chat_attachment(file, conversation_id, extension, content_type):
+    """Store a validated chat file and return its path. The path uses a
+    random name, never the name sent by the user."""
+    file_path = f"conversations/{conversation_id}/{uuid.uuid4()}.{extension}"
+
+    file.seek(0)
+
+    get_storage_bucket(CHAT_ATTACHMENTS_BUCKET).upload(
+        file_path,
+        file.read(),
+        {
+            "content-type": content_type,
+            "upsert": "false",
+        }
+    )
+
+    return file_path
+
+
+def delete_chat_attachments(file_paths):
+    get_storage_bucket(CHAT_ATTACHMENTS_BUCKET).remove(file_paths)
+
+
+def get_chat_attachment_urls(file_paths):
+    """Signed URLs for chat files, as {path: url}, in one storage request.
+
+    A file whose URL cannot be created is left out and the cause is
+    logged, so the messages can still be shown.
+    """
+    if not file_paths:
+        return {}
+
+    try:
+        signed_urls = get_storage_bucket(
+            CHAT_ATTACHMENTS_BUCKET
+        ).create_signed_urls(file_paths, ATTACHMENT_URL_EXPIRES_IN)
+    except ImproperlyConfigured as error:
+        logger.error("Chat attachment URLs not created: %s", error)
+        return {}
+    except Exception:
+        logger.exception("Chat attachment URLs not created.")
+        return {}
+
+    urls = {}
+
+    for item in signed_urls:
+        if item.get("error") or not item.get("signedURL"):
+            logger.error(
+                "No URL for chat attachment %s: %s",
+                item.get("path"),
+                item.get("error")
+            )
+        else:
+            urls[item["path"]] = item["signedURL"]
+
+    return urls

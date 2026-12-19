@@ -4,11 +4,13 @@ import Card from './ui/Card.jsx'
 import Conversation from './Conversation.jsx'
 import Alert from './ui/Alert.jsx'
 import { startConversation } from '../services/conversationService.js'
+import { normalizeConversationId } from './conversationViewState.js'
 
 function ExporterProfile({ exporter, userName, onBack }) {
   const [showConversation, setShowConversation] = useState(false)
   const [isStartingConversation, setIsStartingConversation] = useState(false)
   const [conversationError, setConversationError] = useState('')
+  const [conversationId, setConversationId] = useState(null)
   const profile = exporter || {}
   const companyName = profile.companyName || 'Exporter'
   const displayValue = (value) => (value ? value : 'Not provided')
@@ -24,7 +26,13 @@ function ExporterProfile({ exporter, userName, onBack }) {
     try {
       // Product Owner decision: the Exporter Profile starts the conversation
       // with exporter_id alone, independently of any product.
-      await startConversation({ exporterId: profile.exporterId })
+      const conversation = await startConversation({ exporterId: profile.exporterId })
+      const returnedConversationId = normalizeConversationId(conversation?.id)
+      if (!returnedConversationId) {
+        setConversationError('The server did not return a valid conversation ID.')
+        return
+      }
+      setConversationId(returnedConversationId)
       setShowConversation(true)
     } catch (error) {
       setConversationError(
@@ -40,6 +48,8 @@ function ExporterProfile({ exporter, userName, onBack }) {
       <Conversation
         exporter={profile}
         importerName={userName}
+        conversationId={conversationId}
+        currentRole="importer"
         onBack={() => setShowConversation(false)}
       />
     )

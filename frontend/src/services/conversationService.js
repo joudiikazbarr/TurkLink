@@ -1,4 +1,8 @@
 import { getCsrfToken } from './authService.js'
+import {
+  MESSAGE_MAX_LENGTH,
+  getMessageLength,
+} from '../components/conversationViewState.js'
 
 export class ConversationApiError extends Error {
   constructor(message, status) {
@@ -140,6 +144,13 @@ export async function sendConversationMessage(conversationId, messageText) {
     throw new ConversationApiError('Message text cannot be empty.', 400)
   }
 
+  if (getMessageLength(trimmedMessage) > MESSAGE_MAX_LENGTH) {
+    throw new ConversationApiError(
+      `Messages can be at most ${MESSAGE_MAX_LENGTH} characters.`,
+      400,
+    )
+  }
+
   const csrfToken = getCsrfToken()
   const headers = {
     Accept: 'application/json',
@@ -179,7 +190,11 @@ export async function sendConversationMessage(conversationId, messageText) {
         : 'You do not have permission to send messages in this conversation.'
     } else if (response.status === 400) {
       const detail = getDetailMessage(data)
-      message = detail || 'Please check your message and try again.'
+      const fieldError = Array.isArray(data?.message_text)
+        && typeof data.message_text[0] === 'string'
+        ? data.message_text[0]
+        : null
+      message = detail || fieldError || 'Please check your message and try again.'
     } else {
       const detail = getDetailMessage(data)
       if (detail) message = detail

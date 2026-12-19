@@ -236,3 +236,51 @@ test('maps message network failures', async () => {
       && error.message === 'Could not reach the server. Check your connection and try again.',
   )
 })
+
+test('sends a message of exactly 1024 characters after trimming', async () => {
+  const calls = captureRequest(201, { id: 45 })
+  const text = 'a'.repeat(1024)
+
+  await sendConversationMessage(12, `  \n ${text} \t `)
+
+  assert.deepEqual(JSON.parse(calls[0].options.body), { message_text: text })
+})
+
+test('counts emoji as one character when checking the message limit', async () => {
+  const calls = captureRequest(201, { id: 46 })
+  const text = '\u{1F600}'.repeat(1024)
+
+  assert.equal(text.length, 2048)
+  await sendConversationMessage(12, text)
+
+  assert.equal(calls.length, 1)
+})
+
+test('rejects a message over 1024 characters before making a request', async () => {
+  let requested = false
+  globalThis.fetch = async () => {
+    requested = true
+  }
+
+  for (const text of ['a'.repeat(1025), '\u{1F600}'.repeat(1025)]) {
+    await assert.rejects(
+      sendConversationMessage(12, text),
+      (error) => error instanceof ConversationApiError
+        && error.status === 400
+        && error.message === 'Messages can be at most 1024 characters.',
+    )
+  }
+  assert.equal(requested, false)
+})
+
+test('shows the server message_text error for a refused message', async () => {
+  captureRequest(400, {
+    message_text: ['Ensure this field has no more than 1024 characters.'],
+  })
+
+  await assert.rejects(
+    sendConversationMessage(12, 'Hello'),
+    (error) => error.status === 400
+      && error.message === 'Ensure this field has no more than 1024 characters.',
+  )
+})

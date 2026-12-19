@@ -87,3 +87,57 @@ export function tryStartConversationRefresh(refreshingRef) {
 export function finishConversationRefresh(refreshingRef) {
   refreshingRef.current = false
 }
+
+// Product Owner decision (PR #76): a text message is at most 1024
+// characters, counted after surrounding whitespace is removed.
+export const MESSAGE_MAX_LENGTH = 1024
+
+// Counts characters the way the server does (Python counts Unicode code
+// points), so an emoji counts as one character. JavaScript's
+// string.length would count many emoji as two.
+export function getMessageLength(text) {
+  if (typeof text !== 'string') return 0
+  return Array.from(text.trim()).length
+}
+
+// Returns an error message for a draft that cannot be sent, or '' when the
+// draft is ready to send.
+export function getMessageDraftError(text) {
+  const length = getMessageLength(text)
+  if (length === 0) return 'Enter a message before sending.'
+  if (length > MESSAGE_MAX_LENGTH) {
+    return `Messages can be at most ${MESSAGE_MAX_LENGTH} characters.`
+  }
+  return ''
+}
+
+function parseMessageTime(value) {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+// The message time for display, in the browser's locale and local time
+// zone (locale and timeZone can be passed for tests). Missing or invalid
+// timestamps return '' so nothing is shown.
+export function formatMessageTime(value, { locale, timeZone } = {}) {
+  const date = parseMessageTime(value)
+  if (!date) return ''
+
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone,
+    }).format(date)
+  } catch {
+    return ''
+  }
+}
+
+// The machine-readable value for <time dateTime>, or '' when the timestamp
+// is missing or invalid.
+export function getMessageDateTime(value) {
+  const date = parseMessageTime(value)
+  return date ? date.toISOString() : ''
+}

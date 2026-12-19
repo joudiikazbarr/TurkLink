@@ -2,8 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  MESSAGE_MAX_LENGTH,
   finishConversationRefresh,
+  formatMessageTime,
   getConversationViewState,
+  getMessageDateTime,
+  getMessageDraftError,
+  getMessageLength,
   mapConversationMessage,
   mapConversationMessages,
   mergeConversationMessages,
@@ -156,4 +161,71 @@ test('identical older text does not satisfy a locally sent message with an ID', 
 
   assert.deepEqual(merge.messages.map((message) => message.id), [43, 44])
   assert.deepEqual(merge.remainingSent, [sentMessage])
+})
+
+test('formats a valid timestamp as a readable local date and time', () => {
+  const sentAt = '2026-12-19T15:20:01.743646Z'
+  // ICU versions differ in which space they put before AM/PM.
+  const format = (options) => formatMessageTime(sentAt, options).replace(/\s/g, ' ')
+
+  assert.equal(
+    format({ locale: 'en-GB', timeZone: 'UTC' }),
+    '19 Dec 2026, 15:20',
+  )
+  assert.equal(
+    format({ locale: 'en-US', timeZone: 'America/New_York' }),
+    'Dec 19, 2026, 10:20 AM',
+  )
+  assert.equal(
+    format({ locale: 'tr-TR', timeZone: 'Europe/Istanbul' }),
+    '19 Ara 2026 18:20',
+  )
+  assert.equal(getMessageDateTime(sentAt), '2026-12-19T15:20:01.743Z')
+})
+
+test('uses the browser locale and time zone by default', () => {
+  const sentAt = '2026-12-19T15:20:01Z'
+  const expected = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(sentAt))
+
+  assert.equal(formatMessageTime(sentAt), expected)
+  assert.notEqual(formatMessageTime(sentAt), sentAt)
+})
+
+test('returns no time for missing timestamps', () => {
+  for (const value of [null, undefined, '', '   ']) {
+    assert.equal(formatMessageTime(value), '')
+    assert.equal(getMessageDateTime(value), '')
+  }
+})
+
+test('returns no time for invalid timestamps', () => {
+  for (const value of ['not-a-date', '2026-13-45T99:99:99Z', 12345, {}, []]) {
+    assert.equal(formatMessageTime(value), '')
+    assert.equal(getMessageDateTime(value), '')
+  }
+})
+
+test('counts message length after trimming, by Unicode code point', () => {
+  assert.equal(MESSAGE_MAX_LENGTH, 1024)
+  assert.equal(getMessageLength('  Hello \n'), 5)
+  assert.equal(getMessageLength('\u{1F600}'), 1)
+  assert.equal(getMessageLength('\u{1F600}'.repeat(1024)), 1024)
+  assert.equal(getMessageLength('   '), 0)
+  assert.equal(getMessageLength(undefined), 0)
+})
+
+test('allows drafts of 1 to 1024 characters only', () => {
+  const tooLong = 'Messages can be at most 1024 characters.'
+
+  assert.equal(getMessageDraftError('a'), '')
+  assert.equal(getMessageDraftError('a'.repeat(1024)), '')
+  assert.equal(getMessageDraftError(`  ${'a'.repeat(1024)}  \n`), '')
+  assert.equal(getMessageDraftError('\u{1F600}'.repeat(1024)), '')
+  assert.equal(getMessageDraftError('a'.repeat(1025)), tooLong)
+  assert.equal(getMessageDraftError('\u{1F600}'.repeat(1025)), tooLong)
+  assert.equal(getMessageDraftError(''), 'Enter a message before sending.')
+  assert.equal(getMessageDraftError(' \n\t '), 'Enter a message before sending.')
 })

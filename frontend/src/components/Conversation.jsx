@@ -14,7 +14,12 @@ import {
   sendConversationMessage,
 } from '../services/conversationService.js'
 import {
+  MESSAGE_MAX_LENGTH,
+  formatMessageTime,
   getConversationViewState,
+  getMessageDateTime,
+  getMessageDraftError,
+  getMessageLength,
   mapConversationMessage,
   mapConversationMessages,
   mergeConversationMessages,
@@ -207,8 +212,9 @@ function Conversation({
     const text = messageDraft.trim()
     setSendError('')
 
-    if (!text) {
-      setSendError('Enter a message before sending.')
+    const draftError = getMessageDraftError(messageDraft)
+    if (draftError) {
+      setSendError(draftError)
       return
     }
 
@@ -275,6 +281,9 @@ function Conversation({
       setIsSendingMessage(false)
     }
   }
+
+  const draftLength = getMessageLength(messageDraft)
+  const isDraftTooLong = draftLength > MESSAGE_MAX_LENGTH
 
   const conversationViewState = getConversationViewState({
     isLoading: isLoadingMessages,
@@ -379,16 +388,6 @@ function Conversation({
           color: #667085;
           font-size: 11px;
         }
-        .conversation-page__demo-note {
-          margin: 0;
-          padding: 12px 14px;
-          border: 1px solid #f3d9de;
-          border-radius: 8px;
-          background: #fff8f9;
-          color: #7f2634;
-          font-size: 12px;
-          line-height: 1.5;
-        }
         .conversation-page__thread {
           display: flex;
           min-height: 240px;
@@ -428,6 +427,16 @@ function Conversation({
           display: block;
           margin-bottom: 4px;
           font-size: 10px;
+          font-weight: 700;
+        }
+        .conversation-page__message-count {
+          margin: 0;
+          color: #667085;
+          font-size: 11px;
+          text-align: right;
+        }
+        .conversation-page__message-count--over {
+          color: #b42318;
           font-weight: 700;
         }
         .conversation-page__message-time {
@@ -635,12 +644,6 @@ function Conversation({
           </div>
         </Card>
 
-        {messageLoadError && (
-          <p className="conversation-page__demo-note" role="alert">
-            {messageLoadError}
-          </p>
-        )}
-
         <div className="conversation-page__refresh">
           <Button
             type="button"
@@ -685,30 +688,29 @@ function Conversation({
               Start the conversation with {companyName}.
             </p>
           ) : (
-            messages.map((message) => (
-              <div
-                className={`conversation-page__message conversation-page__message--${message.sender}`}
-                key={message.id}
-              >
-                <span className="conversation-page__message-author">
-                  {message.senderName
-                    || (message.sender === 'receiver' ? companyName : currentImporter)}
-                </span>
-                {message.text}
-                {message.sentAt && (
-                  <time
-                    className="conversation-page__message-time"
-                    dateTime={typeof message.sentAt === 'string'
-                      ? message.sentAt
-                      : undefined}
-                  >
-                    {typeof message.sentAt === 'string'
-                      ? message.sentAt
-                      : String(message.sentAt)}
-                  </time>
-                )}
-              </div>
-            ))
+            messages.map((message) => {
+              const displayTime = formatMessageTime(message.sentAt)
+              return (
+                <div
+                  className={`conversation-page__message conversation-page__message--${message.sender}`}
+                  key={message.id}
+                >
+                  <span className="conversation-page__message-author">
+                    {message.senderName
+                      || (message.sender === 'receiver' ? companyName : currentImporter)}
+                  </span>
+                  {message.text}
+                  {displayTime && (
+                    <time
+                      className="conversation-page__message-time"
+                      dateTime={getMessageDateTime(message.sentAt)}
+                    >
+                      {displayTime}
+                    </time>
+                  )}
+                </div>
+              )
+            })
           )}
         </Card>
 
@@ -760,15 +762,24 @@ function Conversation({
               placeholder="Type a message..."
               rows={2}
               disabled={isSendingMessage}
+              aria-describedby="conversation-message-count"
+              aria-invalid={isDraftTooLong || undefined}
             />
             <Button
               type="submit"
               variant="primary"
-              disabled={!messageDraft.trim() || isSendingMessage}
+              disabled={draftLength === 0 || isDraftTooLong || isSendingMessage}
             >
               {isSendingMessage ? 'Sending...' : 'Send'}
             </Button>
           </div>
+          <p
+            id="conversation-message-count"
+            className={`conversation-page__message-count${isDraftTooLong ? ' conversation-page__message-count--over' : ''}`}
+          >
+            {draftLength} / {MESSAGE_MAX_LENGTH} characters
+            {isDraftTooLong && ` (${draftLength - MESSAGE_MAX_LENGTH} over the limit)`}
+          </p>
           {sendError && (
             <p className="conversation-page__attachment-errors" role="alert">
               {sendError}

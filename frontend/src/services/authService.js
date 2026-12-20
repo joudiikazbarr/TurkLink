@@ -1,27 +1,38 @@
 const API_BASE_URL = '/api/v1/auth'
 
 // Read Django's CSRF token from the browser cookies.
-function getCSRFToken() {
+export function getCsrfToken() {
   const cookie = document.cookie
     .split('; ')
     .find((row) => row.startsWith('csrftoken='))
 
-  return cookie ? decodeURIComponent(cookie.split('=')[1]) : null
+  return cookie ? decodeURIComponent(cookie.split('=').slice(1).join('=')) : null
 }
 
 // Error carrying the HTTP status, so callers can tell
 // "not signed in" (401) apart from other failures.
+// fieldErrors maps form fields (fullName, companyName) to backend messages.
+// generalMessage is the error that belongs to no field shown with an
+// inline error (such as a duplicate email), or '' when there is none.
 export class AuthError extends Error {
-  constructor(message, status) {
+  constructor(message, status, fieldErrors = {}, generalMessage = message) {
     super(message)
     this.name = 'AuthError'
     this.status = status
+    this.fieldErrors = fieldErrors
+    this.generalMessage = generalMessage
   }
+}
+
+const GENERIC_ERROR = 'Something went wrong. Please try again.'
+
+function firstMessage(value) {
+  return Array.isArray(value) ? value[0] : value
 }
 
 // Send requests to Django.
 async function authRequest(endpoint, options = {}) {
-  const csrfToken = getCSRFToken()
+  const csrfToken = getCsrfToken()
 
   const headers = {
     'Content-Type': 'application/json',
@@ -41,14 +52,26 @@ async function authRequest(endpoint, options = {}) {
   const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
+    const fieldErrors = {}
+    const fullNameError = firstMessage(data.full_name)
+    const companyNameError = firstMessage(data.company_name)
+
+    if (fullNameError) fieldErrors.fullName = fullNameError
+    if (companyNameError) fieldErrors.companyName = companyNameError
+
+    const hasFieldErrors = Object.keys(fieldErrors).length > 0
+    const generalMessage = firstMessage(data.detail)
+      || firstMessage(data.non_field_errors)
+      || firstMessage(data.email)
+      || firstMessage(data.password)
+      || firstMessage(data.role)
+      || (hasFieldErrors ? '' : GENERIC_ERROR)
+
     throw new AuthError(
-      data.detail ||
-      data.non_field_errors?.[0] ||
-      data.email?.[0] ||
-      data.password?.[0] ||
-      data.role?.[0] ||
-      'Something went wrong. Please try again.',
-      response.status
+      generalMessage || fullNameError || companyNameError,
+      response.status,
+      fieldErrors,
+      generalMessage
     )
   }
 
@@ -56,15 +79,22 @@ async function authRequest(endpoint, options = {}) {
 }
 
 // Register a new account.
-export function register({ fullName, email, password, role }) {
+export function register({ fullName, companyName, email, password, role }) {
+  const normalizedRole = role.toLowerCase()
+  const payload = {
+    full_name: fullName,
+    email,
+    password,
+    role: normalizedRole,
+  }
+
+  if (normalizedRole === 'exporter') {
+    payload.company_name = companyName
+  }
+
   return authRequest('/register/', {
     method: 'POST',
-    body: JSON.stringify({
-      full_name: fullName,
-      email,
-      password,
-      role: role.toLowerCase(),
-    }),
+    body: JSON.stringify(payload),
   })
 }
 

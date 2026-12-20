@@ -10,7 +10,9 @@ User = get_user_model()
 class RegisterSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(
         source='first_name',
-        write_only=True
+        max_length=100,
+        write_only=True,
+        trim_whitespace=True
     )
 
     email = serializers.EmailField(required=True)
@@ -23,6 +25,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         max_length=150,
         required=False,
         allow_blank=False,
+        trim_whitespace=True,
         write_only=True
     )
 
@@ -76,7 +79,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
             Company.objects.create(
                 profile=profile,
-                company_name=company_name
+                company_name=company_name,
+                verification_status='pending'
             )
 
         return user

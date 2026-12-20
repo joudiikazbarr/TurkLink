@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework import serializers
 from decimal import Decimal
 from django.conf import settings
@@ -5,10 +7,13 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.contrib.auth import get_user_model
 from supabase import create_client
 
-from .models import Category, Product, RFQ, Conversation
+from django.core.exceptions import ImproperlyConfigured
+from rest_framework import serializers
 
+from .models import Category, Company, Conversation, Message, Product, RFQ
+from .storage import get_storage_bucket
 
-User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 class ProductCreateSerializer(serializers.Serializer):
@@ -149,20 +154,34 @@ class ProductListSerializer(serializers.ModelSerializer):
         return "Available" if obj.is_available else "Unavailable"
 
     def get_image(self, obj):
-        product_image = obj.productimage_set.order_by("id").first()
-
-        if not product_image:
+        if not obj.image_path:
             return None
 
-        supabase = create_client(
-            settings.SUPABASE_URL,
-            settings.SUPABASE_SECRET_KEY
-        )
+        # A missing image link must not break the whole response: the
+        # frontend shows a placeholder when "image" is null. The cause is
+        # logged so it shows up in the Render logs.
+        try:
+            bucket = get_storage_bucket()
+            response = bucket.create_signed_url(
+                obj.image_path,
+                3600
+            )
 
-        response = supabase.storage.from_("product-images").create_signed_url(
-            product_image.storage_path,
-            3600
-        )
+        except ImproperlyConfigured as error:
+            logger.error(
+                "Product %s image not loaded: %s",
+                obj.id,
+                error
+            )
+            return None
+
+        except Exception:
+            logger.exception(
+                "Product %s image not loaded: Supabase Storage could not "
+                "create a signed URL.",
+                obj.id
+            )
+            return None
 
         return response.get("signedURL") or response.get("signedUrl")
 
@@ -188,42 +207,203 @@ class ProductComparisonSerializer(ProductListSerializer):
         return None
 
 
+class ExporterProfileSerializer(serializers.ModelSerializer):
+    """Profile of the exporter (company) that owns a product.
+
+    Field names follow the frontend's Exporter Profile page
+    (frontend/src/components/ExporterProfile.jsx). Every value is read
+    from an existing column; the schema is unchanged:
+
+    exporterId      profiles.user_id (the exporter's user ID, used as
+                    exporter_id by POST /api/v1/conversations/)
+    companyName     companies.company_name
+    country         companies.country
+    businessAddress companies.address
+    contactPerson   profiles.full_name
+    phone           profiles.phone_number
+    email           accounts_user.email
+    """
+
+    exporterId = serializers.IntegerField(
+        source="profile.user_id",
+        read_only=True
+    )
+
+    companyName = serializers.CharField(
+        source="company_name",
+        read_only=True
+    )
+
+    country = serializers.CharField(read_only=True)
+
+    businessAddress = serializers.CharField(
+        source="address",
+        read_only=True
+    )
+
+    contactPerson = serializers.CharField(
+        source="profile.full_name",
+        read_only=True
+    )
+
+    phone = serializers.CharField(
+        source="profile.phone_number",
+        read_only=True
+    )
+
+    email = serializers.EmailField(
+        source="profile.user.email",
+        read_only=True
+    )
+
+    class Meta:
+        model = Company
+        fields = [
+            "exporterId",
+            "companyName",
+            "country",
+            "contactPerson",
+            "email",
+            "phone",
+            "businessAddress",
+        ]
+
+
 class ProductDetailSerializer(ProductListSerializer):
     description = serializers.CharField(read_only=True)
 
+    exporter = ExporterProfileSerializer(
+        source="exporter.profile.company",
+        read_only=True
+    )
+
     class Meta(ProductListSerializer.Meta):
-        fields = ProductListSerializer.Meta.fields + ["description"]
+        fields = ProductListSerializer.Meta.fields + [
+            "description",
+            "exporter",
+        ]
 
 
-class RFQCreateSerializer(serializers.ModelSerializer):
+class ProductSearchSerializer(serializers.Serializer):
+    """Query parameters for searching and filtering the product list
+    (GET /api/v1/products/?search=...&scope=...), as in JN-39.
+
+    The scope values are the ones the frontend's "Search in" selector
+    already sends: Everything, Suppliers, and RFQs & products.
+    """
+
+    SCOPE_ALL = "all"
+    SCOPE_SUPPLIERS = "suppliers"
+    SCOPE_PRODUCTS = "rfqs"
+
+    search = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        default=""
+    )
+
+    scope = serializers.ChoiceField(
+        choices=[SCOPE_ALL, SCOPE_SUPPLIERS, SCOPE_PRODUCTS],
+        required=False,
+        default=SCOPE_ALL
+    )
+
+
+# Limits for an individual Price Request (POST /api/v1/price-requests/).
+# The message limit and the "zero or more" target price mirror the existing
+# Price Request form in the frontend (ProductDetails.jsx).
+PRICE_REQUEST_MESSAGE_MAX_LENGTH = 500
+# rfqs.quantity is a PostgreSQL integer column.
+PRICE_REQUEST_QUANTITY_MAX = 2147483647
+
+
+class PriceRequestCreateSerializer(serializers.ModelSerializer):
+    """Input and response for an Importer submitting one Price Request.
+
+    The Importer's company and the "pending" status are set by the view,
+    never by the client.
+    """
+
     product_id = serializers.PrimaryKeyRelatedField(
         source='product',
         queryset=Product.objects.filter(is_available=True)
     )
 
-    message = serializers.CharField(
-        source='description',
-        required=False,
-        allow_blank=True
+    quantity = serializers.IntegerField(
+        min_value=1,
+        max_value=PRICE_REQUEST_QUANTITY_MAX
     )
 
     target_price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
+        min_value=Decimal('0'),
         required=False,
         allow_null=True
     )
 
-    quantity = serializers.IntegerField(min_value=1)
+    message = serializers.CharField(
+        source='description',
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=PRICE_REQUEST_MESSAGE_MAX_LENGTH
+    )
 
     class Meta:
         model = RFQ
         fields = (
+            'id',
             'product_id',
             'quantity',
             'target_price',
             'message',
+            'status',
         )
+        read_only_fields = ('id', 'status')
+
+
+class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
+    """A Price Request as shown to the Exporter who owns the product
+    (GET /api/v1/price-requests/received/)."""
+
+    product_id = serializers.IntegerField(source='product.id', read_only=True)
+    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_category = serializers.CharField(
+        source='product.category.name',
+        read_only=True
+    )
+    # Product Owner decision (JN-51): show the Importer's name, but not
+    # their company details, which are outside the MVP scope.
+    importer_name = serializers.SerializerMethodField()
+    message = serializers.CharField(source='description', read_only=True)
+    requested_at = serializers.DateTimeField(source='created_at', read_only=True)
+
+    class Meta:
+        model = RFQ
+        fields = (
+            'id',
+            'product_id',
+            'product_name',
+            'product_category',
+            'importer_name',
+            'quantity',
+            'target_price',
+            'message',
+            'requested_at',
+            'status',
+        )
+        read_only_fields = fields
+
+    def get_importer_name(self, obj):
+        try:
+            return obj.buyer_company.profile.full_name
+        except ObjectDoesNotExist:
+            return None
+
+
+User = get_user_model()
 
 
 class ConversationCreateSerializer(serializers.Serializer):
@@ -243,7 +423,7 @@ class ConversationCreateSerializer(serializers.Serializer):
 
         if bool(product) == bool(exporter):
             raise serializers.ValidationError(
-                "Provide either product_id or exporter_id, not both."
+                "Provide exactly one of product_id or exporter_id."
             )
 
         return attrs
@@ -265,3 +445,58 @@ class ConversationSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
         read_only_fields = fields
+
+
+class MessageSerializer(serializers.ModelSerializer):
+    """A message in a conversation
+    (GET/POST /api/v1/conversations/{conversation_id}/messages/,
+    API_CONTRACTS.md 9.3 and 9.4).
+
+    The fields are the message information in JN-67 (4.2). The sender is
+    the participant's company; sender_role (importer or exporter) tells
+    sent and received messages apart.
+    """
+
+    conversation_id = serializers.IntegerField(read_only=True)
+    sender_id = serializers.IntegerField(
+        source="sender_company_id",
+        read_only=True
+    )
+    sender_name = serializers.CharField(
+        source="sender_company.company_name",
+        read_only=True
+    )
+    sender_role = serializers.CharField(
+        source="sender_company.profile.role",
+        read_only=True
+    )
+    sent_at = serializers.DateTimeField(source="created_at", read_only=True)
+
+    class Meta:
+        model = Message
+        fields = (
+            "id",
+            "conversation_id",
+            "message_text",
+            "sender_id",
+            "sender_name",
+            "sender_role",
+            "sent_at",
+        )
+        read_only_fields = fields
+
+
+# Product Owner decision: a text message is at most 1024 characters,
+# counted after surrounding whitespace is removed.
+MESSAGE_TEXT_MAX_LENGTH = 1024
+
+
+class MessageCreateSerializer(serializers.Serializer):
+    """The body of a new text message. Surrounding spaces are removed
+    first; an empty message, or one longer than MESSAGE_TEXT_MAX_LENGTH
+    characters, is refused."""
+
+    message_text = serializers.CharField(
+        trim_whitespace=True,
+        max_length=MESSAGE_TEXT_MAX_LENGTH
+    )

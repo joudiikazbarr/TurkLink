@@ -1,4 +1,7 @@
-from django.db import transaction, connection
+import logging
+
+from django.db import connection, transaction
+from django.db.models import Q, Subquery
 from django.core.exceptions import ObjectDoesNotExist
 
 from rest_framework import status, serializers
@@ -7,18 +10,25 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Product, ProductImage, RFQ, Conversation
+from .models import Company, Conversation, Message, Product, RFQ
 from .serializers import (
     ProductCreateSerializer,
     ProductUpdateSerializer,
     ProductListSerializer,
     ProductDetailSerializer,
     ProductComparisonSerializer,
-    RFQCreateSerializer,
+    ProductSearchSerializer,
+    PriceRequestCreateSerializer,
+    ReceivedPriceRequestSerializer,
     ConversationCreateSerializer,
-    ConversationSerializer
+    ConversationSerializer,
+    ExporterProfileSerializer,
+    MessageSerializer,
+    MessageCreateSerializer
 )
 from .storage import upload_product_image, delete_product_image
+
+logger = logging.getLogger(__name__)
 
 
 class ProductComparisonRequestSerializer(serializers.Serializer):
@@ -70,17 +80,25 @@ class ProductCreateView(APIView):
                     data["image"]
                 )
 
-                ProductImage.objects.create(
-                    product=product,
-                    storage_path=uploaded_image_path
-                )
+                product.image_path = uploaded_image_path
+                product.save(update_fields=["image_path"])
 
         except Exception:
+            # The database changes are rolled back by transaction.atomic().
+            # Log the cause (user id only, no request data) for the Render logs.
+            logger.exception(
+                "Product creation failed for user %s.",
+                request.user.pk
+            )
+
             if uploaded_image_path:
                 try:
                     delete_product_image(uploaded_image_path)
                 except Exception:
-                    pass
+                    logger.exception(
+                        "Could not delete the uploaded image of a failed "
+                        "product creation; it may be left in Supabase Storage."
+                    )
 
             return Response(
                 {"detail": "Product creation failed. Please try again."},
@@ -107,6 +125,30 @@ class ProductCreateView(APIView):
         )
 
 
+def filter_products(products, search, scope):
+    """Keep the products matching the search text in the given scope.
+
+    Matching is case-insensitive and partial ("cot" finds "Cotton").
+    A blank search keeps every product. Characters such as % and _ are
+    matched literally.
+    """
+    if not search:
+        return products
+
+    product_name = Q(name__icontains=search)
+    supplier_name = Q(
+        exporter__profile__company__company_name__icontains=search
+    )
+
+    if scope == ProductSearchSerializer.SCOPE_SUPPLIERS:
+        return products.filter(supplier_name)
+
+    if scope == ProductSearchSerializer.SCOPE_PRODUCTS:
+        return products.filter(product_name)
+
+    return products.filter(product_name | supplier_name)
+
+
 class ProductListView(ProductCreateView):
 
     def get(self, request):
@@ -117,6 +159,14 @@ class ProductListView(ProductCreateView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        search_params = ProductSearchSerializer(data=request.query_params)
+
+        if not search_params.is_valid():
+            return Response(
+                search_params.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         products = Product.objects.filter(
             is_available=True
         ).select_related(
@@ -125,6 +175,12 @@ class ProductListView(ProductCreateView):
             "exporter__profile",
             "exporter__profile__company"
         ).order_by("id")
+
+        products = filter_products(
+            products,
+            search_params.validated_data["search"],
+            search_params.validated_data["scope"]
+        )
 
         serializer = ProductListSerializer(
             products,
@@ -230,6 +286,8 @@ class ProductDetailView(APIView):
             )
 
         try:
+            # One query for the product, its category and the exporter's
+            # company, profile and user (shown in the exporter profile).
             product = Product.objects.select_related(
                 "category",
                 "exporter",
@@ -299,17 +357,8 @@ class ProductDetailView(APIView):
                 if "image" in data:
                     new_image_path = upload_product_image(data["image"])
 
-                    old_image = product.productimage_set.order_by("id").first()
-
-                    if old_image:
-                        old_image_path = old_image.storage_path
-                        old_image.storage_path = new_image_path
-                        old_image.save(update_fields=["storage_path"])
-                    else:
-                        ProductImage.objects.create(
-                            product=product,
-                            storage_path=new_image_path
-                        )
+                    old_image_path = product.image_path
+                    product.image_path = new_image_path
 
                 for field in [
                     "name",
@@ -407,12 +456,7 @@ class ProductDetailView(APIView):
                     status=status.HTTP_200_OK
                 )
 
-            image_paths = list(
-                product.productimage_set.values_list(
-                    "storage_path",
-                    flat=True
-                )
-            )
+            image_paths = [product.image_path] if product.image_path else []
 
             with transaction.atomic():
                 product.delete()
@@ -435,11 +479,13 @@ class ProductDetailView(APIView):
             )
 
 
-class RFQCreateView(APIView):
+class PriceRequestCreateView(APIView):
+    """POST /api/v1/price-requests/: an Importer submits a Price Request
+    for one product. Status always starts as "pending"."""
+
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-
         if request.user.role != "importer":
             return Response(
                 {"detail": "Only importers can submit price requests."},
@@ -454,7 +500,7 @@ class RFQCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        serializer = RFQCreateSerializer(data=request.data)
+        serializer = PriceRequestCreateSerializer(data=request.data)
 
         if not serializer.is_valid():
             return Response(
@@ -462,33 +508,39 @@ class RFQCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        rfq = serializer.save(
+        price_request = serializer.save(
             buyer_company=buyer_company,
             status="pending"
         )
 
         return Response(
-            serializer.data,
+            PriceRequestCreateSerializer(price_request).data,
             status=status.HTTP_201_CREATED
         )
 
-    def get(self, request):
 
+class ReceivedPriceRequestsView(APIView):
+    """GET /api/v1/price-requests/received/: Price Requests for the
+    authenticated Exporter's own products (products.exporter_id)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
         if request.user.role != "exporter":
             return Response(
                 {"detail": "Only exporters can view received price requests."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        rfqs = RFQ.objects.filter(
+        price_requests = RFQ.objects.filter(
             product__exporter=request.user
         ).select_related(
-            "product",
-            "buyer_company"
-        ).order_by("-created_at")
+            "product__category",
+            "buyer_company__profile"
+        ).order_by("-created_at", "-id")
 
-        serializer = RFQCreateSerializer(
-            rfqs,
+        serializer = ReceivedPriceRequestSerializer(
+            price_requests,
             many=True
         )
 
@@ -541,6 +593,10 @@ class ConversationCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        # JN-60: one conversation per Importer-Exporter pair. Known MVP
+        # limitation (Product Owner decision): there is no unique
+        # constraint on the pair, so two simultaneous first requests can
+        # still create two conversations.
         with transaction.atomic():
 
             conversation = Conversation.objects.filter(
@@ -563,5 +619,126 @@ class ConversationCreateView(APIView):
 
         return Response(
             ConversationSerializer(conversation).data,
+            status=status.HTTP_201_CREATED
+        )
+
+
+class ExporterProfileView(APIView):
+    """GET /api/v1/exporters/{exporter_id}/ (API_CONTRACTS.md 5.1): an
+    Importer views an Exporter's profile. exporter_id is the exporter's
+    user ID, the same value POST /api/v1/conversations/ accepts, so the
+    Exporter Profile page can start a conversation without a product."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, exporter_id):
+
+        if request.user.role != "importer":
+            return Response(
+                {"detail": "Only importers can view exporter profiles."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        company = Company.objects.select_related(
+            "profile",
+            "profile__user"
+        ).filter(
+            profile__user_id=exporter_id,
+            profile__user__role="exporter"
+        ).first()
+
+        if company is None:
+            return Response(
+                {"detail": "Exporter not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        return Response(
+            ExporterProfileSerializer(company).data,
+            status=status.HTTP_200_OK
+        )
+
+
+class ConversationMessagesView(APIView):
+    """GET and POST /api/v1/conversations/{conversation_id}/messages/
+    (API_CONTRACTS.md 9.3 and 9.4).
+
+    Only the conversation's participants (its Importer company and
+    Exporter company) can read or send its messages; anyone else gets
+    404, as for a conversation that does not exist.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get_participant(self, request, conversation_id):
+        try:
+            company = request.user.profile.company
+        except ObjectDoesNotExist:
+            return None, None
+
+        conversation = Conversation.objects.filter(
+            Q(importer_company=company) | Q(exporter_company=company),
+            id=conversation_id
+        ).first()
+
+        return conversation, company
+
+    def not_found(self):
+        return Response(
+            {"detail": "Conversation not found."},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    def get(self, request, conversation_id):
+        conversation, _ = self.get_participant(request, conversation_id)
+
+        if conversation is None:
+            return self.not_found()
+
+        messages = conversation.messages.select_related(
+            "sender_company__profile"
+        ).order_by("created_at", "id")
+
+        return Response(
+            MessageSerializer(messages, many=True).data,
+            status=status.HTTP_200_OK
+        )
+
+    def post(self, request, conversation_id):
+        conversation, company = self.get_participant(request, conversation_id)
+
+        if conversation is None:
+            return self.not_found()
+
+        serializer = MessageCreateSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # The new message and the conversation's last activity are saved
+        # together: updated_at is set to the message's own created_at, as
+        # stored by the database, so both always show the same time.
+        with transaction.atomic():
+            message = Message.objects.create(
+                conversation=conversation,
+                sender_company=company,
+                message_text=serializer.validated_data["message_text"]
+            )
+
+            Conversation.objects.filter(id=conversation.id).update(
+                updated_at=Subquery(
+                    Message.objects.filter(id=message.id).values("created_at")[:1]
+                )
+            )
+
+        message = Message.objects.select_related(
+            "sender_company__profile"
+        ).get(id=message.id)
+
+        return Response(
+            MessageSerializer(message).data,
             status=status.HTTP_201_CREATED
         )

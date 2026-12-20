@@ -489,6 +489,11 @@ conversation that does not exist.
 -   `404 Not Found`: the conversation does not exist or the user is not
     a participant: `{"detail": "Conversation not found."}`.
 -   `415 Unsupported Media Type`: the body is not `multipart/form-data`.
+-   `503 Service Unavailable`: attachment previews are not available
+    because the `conversation_attachment_previews` table has not been
+    created yet: `{"detail": "Attachment previews are not available right
+    now. Please try again later."}`. The uploaded file is removed again.
+    The messages endpoints are not affected.
 -   `500 Internal Server Error`: the file could not be saved:
     `{"detail": "The file could not be saved. Please try again."}`.
     Nothing is kept: an uploaded file is removed from storage when its

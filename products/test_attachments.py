@@ -532,14 +532,48 @@ class PreviewFailureTests(AttachmentTestCase):
         self.assertEqual(ConversationAttachmentPreview.objects.count(), 0)
         self.assertIn('may be left in Supabase Storage', ''.join(logs.output))
 
-    def test_missing_preview_table_keeps_no_file(self):
+    def test_missing_preview_table_returns_503_and_keeps_no_file(self):
+        # PostgreSQL DDL is transactional: the table comes back when the
+        # test's transaction is rolled back.
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute(f'DROP TABLE {PREVIEW_TABLE}')
 
-            with self.assertLogs('products.views', 'ERROR'):
+            with self.assertLogs('products.views', 'ERROR') as logs:
                 response = self.upload(self.importer, {'file': upload('a.pdf', PDF)})
 
-            self.assertEqual(response.status_code, 500)
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response['Content-Type'], 'application/json')
+            self.assertEqual(response.json(), {
+                'detail': (
+                    'Attachment previews are not available right now. '
+                    'Please try again later.'
+                )
+            })
+            # The uploaded file is removed again.
+            self.assertEqual(self.storage.uploads, 1)
             self.assertEqual(self.storage.files, {})
             self.assertNoMessageSaved()
+            self.assertIn(
+                'conversation_attachment_previews table does not exist',
+                ''.join(logs.output),
+            )
+
+            # The messages still work in the same state.
+            self.assertEqual(
+                self.get_messages(self.importer, self.conversation.id).status_code,
+                200,
+            )
+
+    def test_other_database_errors_still_return_500(self):
+        from django.db.utils import ProgrammingError
+
+        with mock.patch.object(
+            ConversationAttachmentPreview.objects,
+            'create',
+            side_effect=ProgrammingError('permission denied'),
+        ), self.assertLogs('products.views', 'ERROR'):
+            response = self.upload(self.importer, {'file': upload('a.pdf', PDF)})
+
+        self.assertEqual(response.status_code, 500)
+        self.assertNothingKept()

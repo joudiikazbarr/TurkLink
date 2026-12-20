@@ -1,6 +1,8 @@
 import logging
 
 from django.db import connection, transaction
+from django.db.utils import ProgrammingError
+from psycopg.errors import UndefinedTable
 from django.db.models import Q, Subquery
 from django.core.exceptions import ObjectDoesNotExist
 
@@ -786,6 +788,10 @@ class ConversationAttachmentsView(ConversationMessagesView):
     http_method_names = ["post", "options"]
     parser_classes = [MultiPartParser]
 
+    # save_preview failure: the conversation_attachment_previews table is
+    # missing (not created in the database yet).
+    PREVIEWS_UNAVAILABLE = "previews_unavailable"
+
     def post(self, request, conversation_id):
         conversation, company = self.get_participant(request, conversation_id)
 
@@ -810,9 +816,20 @@ class ConversationAttachmentsView(ConversationMessagesView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        preview = self.save_preview(
+        preview, failure = self.save_preview(
             request, conversation, company, serializer.validated_data["file"]
         )
+
+        if failure == self.PREVIEWS_UNAVAILABLE:
+            return Response(
+                {
+                    "detail": (
+                        "Attachment previews are not available right now. "
+                        "Please try again later."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
 
         if preview is None:
             return Response(
@@ -831,8 +848,10 @@ class ConversationAttachmentsView(ConversationMessagesView):
         )
 
     def save_preview(self, request, conversation, company, file):
-        """Upload the file, then save its row. On any failure nothing is
-        kept: no row and, as far as storage allows, no file."""
+        """Upload the file, then save its row. Returns (preview, None), or
+        (None, failure) where failure is PREVIEWS_UNAVAILABLE when the
+        previews table is missing. On any failure nothing is kept: no row
+        and, as far as storage allows, no file."""
         extension = get_attachment_extension(file.name)
         _, content_type = ATTACHMENT_TYPES[extension]
         storage_path = None
@@ -845,7 +864,7 @@ class ConversationAttachmentsView(ConversationMessagesView):
             # A savepoint, so a database error leaves any surrounding
             # transaction usable.
             with transaction.atomic():
-                return ConversationAttachmentPreview.objects.create(
+                preview = ConversationAttachmentPreview.objects.create(
                     conversation=conversation,
                     uploader_company=company,
                     file_name=file.name,
@@ -854,14 +873,29 @@ class ConversationAttachmentsView(ConversationMessagesView):
                     file_size=file.size
                 )
 
-        except Exception:
-            # Ids only: no file names in the logs.
-            logger.exception(
-                "Saving an attachment preview failed for user %s in "
-                "conversation %s.",
-                request.user.pk,
-                conversation.id
+            return preview, None
+
+        except Exception as error:
+            missing_table = (
+                isinstance(error, ProgrammingError)
+                and isinstance(error.__cause__, UndefinedTable)
             )
+
+            if missing_table:
+                # A deployment step is missing; the messages still work.
+                logger.error(
+                    "Attachment previews are unavailable: the %s table does "
+                    "not exist. Create it before using this endpoint.",
+                    ConversationAttachmentPreview._meta.db_table
+                )
+            else:
+                # Ids only: no file names in the logs.
+                logger.exception(
+                    "Saving an attachment preview failed for user %s in "
+                    "conversation %s.",
+                    request.user.pk,
+                    conversation.id
+                )
 
             if storage_path:
                 try:
@@ -872,4 +906,7 @@ class ConversationAttachmentsView(ConversationMessagesView):
                         "preview; it may be left in Supabase Storage."
                     )
 
-            return None
+            if missing_table:
+                return None, self.PREVIEWS_UNAVAILABLE
+
+            return None, "failed"

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 
-import { getProducts } from './productService.js'
+import { compareProducts, getProducts, ProductApiError } from './productService.js'
 
 const originalFetch = globalThis.fetch
+const originalDocument = globalThis.document
 
 afterEach(() => {
   globalThis.fetch = originalFetch
+  globalThis.document = originalDocument
 })
 
 function captureUrls(data = []) {
@@ -55,4 +57,50 @@ test('maps API errors to ProductApiError with the backend detail', async () => {
   await assert.rejects(getProducts({ search: 'x', scope: 'all' }), (error) => (
     error.name === 'ProductApiError' && error.status === 400 && error.message === 'Bad scope.'
   ))
+})
+
+test('posts selected IDs with credentials and CSRF and returns backend products', async () => {
+  globalThis.document = { cookie: 'theme=dark; csrftoken=csrf%2Ftoken' }
+  const products = [{ id: 12, image: null, exporterName: null }, { id: 37 }]
+  const calls = captureUrls(products)
+
+  assert.deepEqual(await compareProducts([12, 37]), products)
+  assert.equal(calls[0].url, '/api/v1/products/compare/')
+  assert.equal(calls[0].options.method, 'POST')
+  assert.equal(calls[0].options.credentials, 'include')
+  assert.equal(calls[0].options.headers.Accept, 'application/json')
+  assert.equal(calls[0].options.headers['Content-Type'], 'application/json')
+  assert.equal(calls[0].options.headers['X-CSRFToken'], 'csrf/token')
+  assert.deepEqual(JSON.parse(calls[0].options.body), { product_ids: [12, 37] })
+})
+
+test('omits the CSRF header when the cookie is absent', async () => {
+  globalThis.document = { cookie: '' }
+  const calls = captureUrls([{ id: 12 }, { id: 37 }])
+  await compareProducts([12, 37])
+  assert.equal(calls[0].options.headers['X-CSRFToken'], undefined)
+})
+
+test('reports comparison errors and unexpected responses', async () => {
+  globalThis.document = { cookie: '' }
+  for (const [status, message] of [
+    [400, /Invalid selection/],
+    [401, /signed in as an Importer/],
+    [403, /signed in as an Importer/],
+    [404, /unavailable or could not be found/],
+    [500, /could not be completed/],
+  ]) {
+    globalThis.fetch = async () => ({ ok: false, status, json: async () => ({ detail: 'Backend error' }) })
+    await assert.rejects(compareProducts([12, 37]), (error) => (
+      error instanceof ProductApiError && error.status === status && message.test(error.message)
+    ))
+  }
+  globalThis.fetch = async () => { throw new Error('offline') }
+  await assert.rejects(compareProducts([12, 37]), (error) => (
+    error instanceof ProductApiError && error.status === 0 && /could not be completed/.test(error.message)
+  ))
+  for (const data of [{}, [], [{ id: 12 }, { id: 12 }], [{ id: 12 }, { id: 99 }]]) {
+    captureUrls(data)
+    await assert.rejects(compareProducts([12, 37]), /could not be completed/)
+  }
 })

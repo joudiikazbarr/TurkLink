@@ -4,7 +4,7 @@ from django.db import connection, transaction
 from django.db.models import Q, Subquery
 from django.core.exceptions import ObjectDoesNotExist
 
-from rest_framework import status, serializers
+from rest_framework import status
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -17,6 +17,7 @@ from .serializers import (
     ProductListSerializer,
     ProductDetailSerializer,
     ProductComparisonSerializer,
+    ProductComparisonRequestSerializer,
     ProductSearchSerializer,
     PriceRequestCreateSerializer,
     ReceivedPriceRequestSerializer,
@@ -29,13 +30,6 @@ from .serializers import (
 from .storage import upload_product_image, delete_product_image
 
 logger = logging.getLogger(__name__)
-
-
-class ProductComparisonRequestSerializer(serializers.Serializer):
-    product_ids = serializers.ListField(
-        child=serializers.IntegerField(min_value=1),
-        required=True
-    )
 
 
 class ProductCreateView(APIView):
@@ -194,6 +188,14 @@ class ProductListView(ProductCreateView):
 
 
 class ProductCompareView(APIView):
+    """POST /api/v1/products/compare/ (API_CONTRACTS.md 6.2, JN-74).
+
+    Returns the selected products with the comparison fields approved by
+    the Product Owner. Only available products can be compared, as in
+    the product list and Product Details: an unavailable (or removed)
+    product is treated as not found.
+    """
+
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -216,16 +218,20 @@ class ProductCompareView(APIView):
 
         product_ids = request_serializer.validated_data["product_ids"]
 
-        products = Product.objects.filter(
-            id__in=product_ids
-        ).select_related(
-            "category",
-            "exporter",
-            "exporter__profile",
-            "exporter__profile__company"
-        ).order_by("id")
+        products = list(
+            Product.objects.filter(
+                id__in=product_ids,
+                is_available=True
+            ).select_related(
+                "category",
+                "exporter",
+                "exporter__profile",
+                "exporter__profile__company"
+            ).order_by("id")
+        )
 
-        if products.count() != len(set(product_ids)):
+        # product_ids has no repeated IDs (see the request serializer).
+        if len(products) != len(product_ids):
             return Response(
                 {"detail": "One or more selected products were not found."},
                 status=status.HTTP_404_NOT_FOUND

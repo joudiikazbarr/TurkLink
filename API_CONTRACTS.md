@@ -226,6 +226,76 @@ endpoint.
 -   Comparison must not be restricted to products from the same Exporter
     or category.
 
+**Authentication:** Required.
+
+**Role:** Importer only.
+
+**Request body (JSON):**
+
+```json
+{
+  "product_ids": [12, 37]
+}
+```
+
+**Request rules:**
+
+-   `product_ids` is required: a list of product IDs (positive whole
+    numbers).
+-   At least two different products must be selected, since a comparison
+    needs "multiple products" (JN-74). No maximum is set, because JN-72
+    does not specify one.
+-   A repeated ID is counted once.
+-   The products may belong to different Exporters and different
+    categories.
+
+**Success response:** `200 OK`, the selected products ordered by `id`:
+
+```json
+[
+  {
+    "id": 12,
+    "image": "https://<project>.supabase.co/storage/v1/object/sign/product-images/...",
+    "name": "Kraft Boxes",
+    "category": "Packaging",
+    "price": "0.75",
+    "currency": "USD",
+    "availableQuantity": 5000,
+    "measurementUnit": "pcs",
+    "availability": "Available",
+    "exporterName": "Bosphorus Packaging"
+  }
+]
+```
+
+The fields are the MVP comparison fields approved by the Product Owner
+(JN-74, section 3.2.1). `id` links each column to the selected product.
+
+-   `image` is a signed URL for the product image (`products.image_path`)
+    that works for one hour, created in the same way as in the product
+    list. It is `null` when the product has no image or the link cannot
+    be created.
+-   `exporterName` is the Exporter's company name, or `null` when the
+    Exporter has no company.
+-   The Exporter's country and the product description are not
+    included, by Product Owner decision.
+
+**Availability rule:** Only available products can be compared, as in
+the product list and Product Details. An unavailable product (for
+example, one deleted while linked to Price Requests) is treated as not
+found.
+
+**Error responses:**
+
+-   `400 Bad Request`: `product_ids` is missing, is not a list, contains
+    a value that is not a positive whole number, or has fewer than two
+    different products. Field errors are returned under `product_ids`.
+-   `403 Forbidden`: the user is not signed in, or is not an Importer:
+    `{"detail": "Only importers can compare products."}`.
+-   `404 Not Found`: one or more selected products do not exist or are
+    unavailable: `{"detail": "One or more selected products were not
+    found."}`.
+
 ## 7. Price Request APIs
 
 ### 7.1. Submit Price Request

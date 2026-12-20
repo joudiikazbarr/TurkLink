@@ -187,7 +187,18 @@ class ProductListSerializer(serializers.ModelSerializer):
 
 
 class ProductComparisonSerializer(ProductListSerializer):
-    image = serializers.SerializerMethodField()
+    """One product in a comparison (POST /api/v1/products/compare/).
+
+    The fields are the MVP comparison fields approved by the Product
+    Owner in JN-74 (3.2.1): image, name, category, price with currency,
+    available quantity with measurement unit, availability and the
+    exporter's company name. Exporter country is excluded by that
+    decision. id links each column to the selected product.
+
+    image is the signed URL of products.image_path, created exactly as
+    in the product list (null when the product has no image or the link
+    cannot be created).
+    """
 
     class Meta(ProductListSerializer.Meta):
         fields = [
@@ -202,9 +213,6 @@ class ProductComparisonSerializer(ProductListSerializer):
             "availability",
             "exporterName",
         ]
-
-    def get_image(self, obj):
-        return None
 
 
 class ExporterProfileSerializer(serializers.ModelSerializer):
@@ -308,6 +316,39 @@ class ProductSearchSerializer(serializers.Serializer):
         required=False,
         default=SCOPE_ALL
     )
+
+
+PRODUCT_ID_MAX = 9223372036854775807
+
+
+class ProductComparisonRequestSerializer(serializers.Serializer):
+    """Body of POST /api/v1/products/compare/ (JN-74).
+
+    product_ids are the IDs of the products the Importer selected. JN-74
+    asks for "multiple products", so at least two different products are
+    required; no maximum is set (JN-72 does not specify one). Products
+    may come from different exporters and categories. A repeated ID is
+    counted once.
+    """
+
+    product_ids = serializers.ListField(
+        # products.id is a PostgreSQL bigint.
+        child=serializers.IntegerField(
+            min_value=1,
+            max_value=PRODUCT_ID_MAX
+        ),
+        allow_empty=False
+    )
+
+    def validate_product_ids(self, product_ids):
+        unique_ids = list(dict.fromkeys(product_ids))
+
+        if len(unique_ids) < 2:
+            raise serializers.ValidationError(
+                "Select at least two different products to compare."
+            )
+
+        return unique_ids
 
 
 # Limits for an individual Price Request (POST /api/v1/price-requests/).

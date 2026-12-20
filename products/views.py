@@ -23,6 +23,8 @@ from .serializers import (
     ProductUpdateSerializer,
     ProductListSerializer,
     ProductDetailSerializer,
+    ProductComparisonSerializer,
+    ProductComparisonRequestSerializer,
     ProductSearchSerializer,
     PriceRequestCreateSerializer,
     ReceivedPriceRequestSerializer,
@@ -191,6 +193,67 @@ class ProductListView(ProductCreateView):
         )
 
         serializer = ProductListSerializer(
+            products,
+            many=True
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
+
+class ProductCompareView(APIView):
+    """POST /api/v1/products/compare/ (API_CONTRACTS.md 6.2, JN-74).
+
+    Returns the selected products with the comparison fields approved by
+    the Product Owner. Only available products can be compared, as in
+    the product list and Product Details: an unavailable (or removed)
+    product is treated as not found.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+
+        if request.user.role != "importer":
+            return Response(
+                {"detail": "Only importers can compare products."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        request_serializer = ProductComparisonRequestSerializer(
+            data=request.data
+        )
+
+        if not request_serializer.is_valid():
+            return Response(
+                request_serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        product_ids = request_serializer.validated_data["product_ids"]
+
+        products = list(
+            Product.objects.filter(
+                id__in=product_ids,
+                is_available=True
+            ).select_related(
+                "category",
+                "exporter",
+                "exporter__profile",
+                "exporter__profile__company"
+            ).order_by("id")
+        )
+
+        # product_ids has no repeated IDs (see the request serializer).
+        if len(products) != len(product_ids):
+            return Response(
+                {"detail": "One or more selected products were not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = ProductComparisonSerializer(
             products,
             many=True
         )

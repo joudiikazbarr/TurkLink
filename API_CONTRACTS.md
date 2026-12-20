@@ -92,6 +92,34 @@ Error responses should follow a consistent structure across the API.
 The registration process must support the two platform roles defined in
 JN-22.
 
+**Request body (JSON):**
+
+-   `full_name` (required): 1 to 100 characters after surrounding
+    whitespace is removed.
+-   `email` (required): a valid email address that no existing account
+    uses (compared ignoring case).
+-   `password` (required): the account password.
+-   `role` (required): `importer` or `exporter`.
+-   `company_name` (required for Exporters): 1 to 150 characters after
+    surrounding whitespace is removed. Ignored for Importers.
+
+**Exporter registration:** the backend creates the user, a profile linked
+to the user (with the full name and role), and a company linked to the
+profile (with `company_name` and `verification_status` set to
+`pending`). All three are saved in one transaction: if any of them
+cannot be saved, none is saved.
+
+**Importer registration:** the backend creates only the user.
+`company_name` is not required; if it is sent, it is ignored and no
+profile or company is created.
+
+**Responses:**
+
+-   `201 Created` with the new account's `email` and `role`.
+-   `400 Bad Request` when a field is invalid. Errors are returned per
+    field, for example
+    `{"company_name": ["Company name is required for exporters."]}`.
+
 ### 3.2. Login
 
 **Endpoint:** `POST /api/v1/auth/login/`
@@ -197,6 +225,76 @@ endpoint.
 -   Products from different categories must be supported.
 -   Comparison must not be restricted to products from the same Exporter
     or category.
+
+**Authentication:** Required.
+
+**Role:** Importer only.
+
+**Request body (JSON):**
+
+```json
+{
+  "product_ids": [12, 37]
+}
+```
+
+**Request rules:**
+
+-   `product_ids` is required: a list of product IDs (positive whole
+    numbers).
+-   At least two different products must be selected, since a comparison
+    needs "multiple products" (JN-74). No maximum is set, because JN-72
+    does not specify one.
+-   A repeated ID is counted once.
+-   The products may belong to different Exporters and different
+    categories.
+
+**Success response:** `200 OK`, the selected products ordered by `id`:
+
+```json
+[
+  {
+    "id": 12,
+    "image": "https://<project>.supabase.co/storage/v1/object/sign/product-images/...",
+    "name": "Kraft Boxes",
+    "category": "Packaging",
+    "price": "0.75",
+    "currency": "USD",
+    "availableQuantity": 5000,
+    "measurementUnit": "pcs",
+    "availability": "Available",
+    "exporterName": "Bosphorus Packaging"
+  }
+]
+```
+
+The fields are the MVP comparison fields approved by the Product Owner
+(JN-74, section 3.2.1). `id` links each column to the selected product.
+
+-   `image` is a signed URL for the product image (`products.image_path`)
+    that works for one hour, created in the same way as in the product
+    list. It is `null` when the product has no image or the link cannot
+    be created.
+-   `exporterName` is the Exporter's company name, or `null` when the
+    Exporter has no company.
+-   The Exporter's country and the product description are not
+    included, by Product Owner decision.
+
+**Availability rule:** Only available products can be compared, as in
+the product list and Product Details. An unavailable product (for
+example, one deleted while linked to Price Requests) is treated as not
+found.
+
+**Error responses:**
+
+-   `400 Bad Request`: `product_ids` is missing, is not a list, contains
+    a value that is not a positive whole number, or has fewer than two
+    different products. Field errors are returned under `product_ids`.
+-   `403 Forbidden`: the user is not signed in, or is not an Importer:
+    `{"detail": "Only importers can compare products."}`.
+-   `404 Not Found`: one or more selected products do not exist or are
+    unavailable: `{"detail": "One or more selected products were not
+    found."}`.
 
 ## 7. Price Request APIs
 

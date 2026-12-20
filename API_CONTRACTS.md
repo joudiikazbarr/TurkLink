@@ -92,6 +92,34 @@ Error responses should follow a consistent structure across the API.
 The registration process must support the two platform roles defined in
 JN-22.
 
+**Request body (JSON):**
+
+-   `full_name` (required): 1 to 100 characters after surrounding
+    whitespace is removed.
+-   `email` (required): a valid email address that no existing account
+    uses (compared ignoring case).
+-   `password` (required): the account password.
+-   `role` (required): `importer` or `exporter`.
+-   `company_name` (required for Exporters): 1 to 150 characters after
+    surrounding whitespace is removed. Ignored for Importers.
+
+**Exporter registration:** the backend creates the user, a profile linked
+to the user (with the full name and role), and a company linked to the
+profile (with `company_name` and `verification_status` set to
+`pending`). All three are saved in one transaction: if any of them
+cannot be saved, none is saved.
+
+**Importer registration:** the backend creates only the user.
+`company_name` is not required; if it is sent, it is ignored and no
+profile or company is created.
+
+**Responses:**
+
+-   `201 Created` with the new account's `email` and `role`.
+-   `400 Bad Request` when a field is invalid. Errors are returned per
+    field, for example
+    `{"company_name": ["Company name is required for exporters."]}`.
+
 ### 3.2. Login
 
 **Endpoint:** `POST /api/v1/auth/login/`

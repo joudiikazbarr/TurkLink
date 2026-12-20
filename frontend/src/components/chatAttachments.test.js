@@ -6,6 +6,7 @@ import {
   IMAGE_ACCEPT,
   MAX_ATTACHMENT_SIZE,
   formatAttachmentSize,
+  getAttachmentUrl,
   validateAttachment,
 } from './chatAttachments.js'
 
@@ -58,4 +59,12 @@ test('formats attachment sizes for display', () => {
   assert.equal(formatAttachmentSize(512), '512 B')
   assert.equal(formatAttachmentSize(1024), '1.0 KB')
   assert.equal(formatAttachmentSize(1024 * 1024), '1.0 MB')
+})
+
+test('only exposes usable HTTP attachment URLs', () => {
+  assert.equal(getAttachmentUrl(' https://example.com/image.png '), 'https://example.com/image.png')
+  assert.equal(getAttachmentUrl('/media/offer.pdf'), '/media/offer.pdf')
+  for (const value of [null, '', '  ', 'javascript:alert(1)', 'data:text/html,test', 'https://']) {
+    assert.equal(getAttachmentUrl(value), '')
+  }
 })

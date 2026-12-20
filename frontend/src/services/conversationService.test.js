@@ -4,6 +4,7 @@ import { afterEach, beforeEach, test } from 'node:test'
 import {
   ConversationApiError,
   getConversationMessages,
+  sendConversationAttachments,
   sendConversationMessage,
   startConversation,
 } from './conversationService.js'
@@ -192,6 +193,47 @@ test('sends a trimmed message with the exact body and CSRF header', async () => 
   assert.equal(request.options.headers['Content-Type'], 'application/json')
   assert.equal(request.options.headers['X-CSRFToken'], 'csrf/token=')
   assert.deepEqual(JSON.parse(request.options.body), { message_text: 'Hello' })
+})
+
+test('uploads multiple attachments with optional trimmed message text', async () => {
+  const created = {
+    id: 45,
+    message_text: 'See attached',
+    attachments: [{ id: 1, file_name: 'offer.pdf', file_type: 'application/pdf', url: '/offer.pdf' }],
+  }
+  const calls = captureRequest(201, created)
+  const files = [
+    new File(['pdf'], 'offer.pdf', { type: 'application/pdf' }),
+    new File(['image'], 'photo.png', { type: 'image/png' }),
+  ]
+
+  assert.deepEqual(await sendConversationAttachments(' 12 ', files, '  See attached  '), created)
+  assert.equal(calls[0].url, '/api/v1/conversations/12/attachments/')
+  assert.equal(calls[0].options.method, 'POST')
+  assert.equal(calls[0].options.credentials, 'include')
+  assert.equal(calls[0].options.headers['X-CSRFToken'], 'abc123')
+  assert.equal(calls[0].options.headers['Content-Type'], undefined)
+  assert.equal(calls[0].options.body.get('message_text'), 'See attached')
+  assert.deepEqual(calls[0].options.body.getAll('file').map((file) => file.name), ['offer.pdf', 'photo.png'])
+
+  await sendConversationAttachments(12, [files[0]], '  ')
+  assert.equal(calls[1].options.body.has('message_text'), false)
+  assert.equal(calls[1].options.body.get('file').name, 'offer.pdf')
+})
+
+test('rejects invalid attachment uploads and surfaces backend errors', async () => {
+  const calls = captureRequest(400, { file: ['offer.pdf: File is empty.'] })
+  const file = new File(['pdf'], 'offer.pdf', { type: 'application/pdf' })
+
+  await assert.rejects(sendConversationAttachments(12, []), /Select at least one attachment/)
+  await assert.rejects(sendConversationAttachments(12, [file], 'a'.repeat(1025)), /1024/)
+  assert.equal(calls.length, 0)
+  await assert.rejects(
+    sendConversationAttachments(12, [file]),
+    (error) => error instanceof ConversationApiError
+      && error.status === 400
+      && error.message === 'offer.pdf: File is empty.',
+  )
 })
 
 test('rejects an empty message before making a request', async () => {

@@ -69,6 +69,7 @@ export function mapConversationMessage(message, currentRole = 'importer') {
     senderRole: normalizedRole,
     sentAt: message?.sent_at ?? null,
     sender: normalizedRole === currentNormalizedRole ? 'sender' : 'receiver',
+    attachments: Array.isArray(message?.attachments) ? message.attachments : [],
   }
 }
 

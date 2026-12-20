@@ -74,6 +74,30 @@ test('maps API message fields and distinguishes importer sender role', () => {
   assert.equal(receivedMessage.sender, 'receiver')
 })
 
+test('preserves backend attachments when mapping a message', () => {
+  const attachments = [
+    { id: 1, file_name: 'offer.pdf', file_type: 'application/pdf', url: '/media/offer.pdf' },
+    { id: 2, file_name: 'photo.png', file_type: 'image/png', url: '/media/photo.png' },
+  ]
+
+  const message = mapConversationMessage({
+    id: 8,
+    message_text: 'See attached',
+    sender_role: 'importer',
+    attachments,
+  })
+
+  assert.deepEqual(message.attachments, attachments)
+  assert.equal(message.text, 'See attached')
+  assert.equal(message.sender, 'sender')
+})
+
+test('defaults missing or non-array attachments to an empty array', () => {
+  for (const message of [{}, { attachments: null }, { attachments: {} }, null]) {
+    assert.deepEqual(mapConversationMessage(message).attachments, [])
+  }
+})
+
 test('refresh updates existing message state from API response fields', () => {
   const messages = mapConversationMessages([
     {
@@ -93,6 +117,7 @@ test('refresh updates existing message state from API response fields', () => {
     senderRole: 'exporter',
     sentAt: '2026-12-19T13:00:00Z',
     sender: 'receiver',
+    attachments: [],
   }])
 })
 

@@ -7,10 +7,12 @@ import {
   DOCUMENT_ACCEPT,
   IMAGE_ACCEPT,
   formatAttachmentSize,
+  getAttachmentUrl,
   validateAttachment,
 } from './chatAttachments.js'
 import {
   getConversationMessages,
+  sendConversationAttachments,
   sendConversationMessage,
 } from '../services/conversationService.js'
 import {
@@ -29,7 +31,7 @@ import {
   finishConversationRefresh,
 } from './conversationViewState.js'
 
-function AttachmentPreview({ attachment, onRemove }) {
+function AttachmentPreview({ attachment, onRemove, disabled }) {
   const { file, kind, previewUrl } = attachment
 
   return (
@@ -47,11 +49,47 @@ function AttachmentPreview({ attachment, onRemove }) {
         type="button"
         className="conversation-page__attachment-remove"
         aria-label={`Remove ${file.name}`}
+        disabled={disabled}
         onClick={() => onRemove(attachment.id)}
       >
         <Icon name="close" size={16} />
       </button>
     </li>
+  )
+}
+
+export function MessageAttachment({ attachment }) {
+  const [failedAttachment, setFailedAttachment] = useState(null)
+  const url = getAttachmentUrl(attachment?.url)
+  const name = typeof attachment?.file_name === 'string' && attachment.file_name.trim()
+    ? attachment.file_name
+    : 'Attachment'
+  const isImage = attachment?.file_type === 'image/jpeg' || attachment?.file_type === 'image/png'
+  const isPdf = attachment?.file_type === 'application/pdf'
+
+  if (!url || failedAttachment === attachment) {
+    return <span className="conversation-page__message-attachment">{name} (unavailable; refresh messages to try again)</span>
+  }
+
+  if (isImage) {
+    return (
+      <a className="conversation-page__message-attachment" href={url} target="_blank" rel="noopener noreferrer">
+        <img
+          className="conversation-page__message-image"
+          src={url}
+          alt={name}
+          onError={() => setFailedAttachment(attachment)}
+        />
+        <span>{name}</span>
+      </a>
+    )
+  }
+
+  return (
+    <span className="conversation-page__message-attachment">
+      <a href={url} target="_blank" rel="noopener noreferrer">{name}{isPdf ? ' (PDF)' : ''}</a>
+      {isPdf && <span className="conversation-page__message-attachment-help">If unavailable, refresh messages.</span>}
+    </span>
   )
 }
 
@@ -141,6 +179,11 @@ function Conversation({
   }, [])
 
   function handleAttachments(event, kind) {
+    if (sendingMessage.current) {
+      event.target.value = ''
+      return
+    }
+
     const accepted = []
     const errors = []
 
@@ -213,7 +256,9 @@ function Conversation({
     const text = trimMessageText(messageDraft)
     setSendError('')
 
-    const draftError = getMessageDraftError(messageDraft)
+    const draftError = text || attachments.length === 0
+      ? getMessageDraftError(messageDraft)
+      : ''
     if (draftError) {
       setSendError(draftError)
       return
@@ -229,10 +274,13 @@ function Conversation({
     setIsSendingMessage(true)
 
     try {
-      const createdMessage = await sendConversationMessage(
-        normalizedConversationId,
-        text,
-      )
+      const createdMessage = attachments.length > 0
+        ? await sendConversationAttachments(
+          normalizedConversationId,
+          attachments.map((attachment) => attachment.file),
+          text,
+        )
+        : await sendConversationMessage(normalizedConversationId, text)
       const mappedMessage = mapConversationMessage(
         {
           ...createdMessage,
@@ -260,7 +308,9 @@ function Conversation({
           (mappedMessage.id !== undefined
             && mappedMessage.id !== null
             && message.id === mappedMessage.id)
-          || (message.text === mappedMessage.text
+          || (mappedMessage.attachments.length === 0
+            && (!message.attachments || message.attachments.length === 0)
+            && message.text === mappedMessage.text
             && message.senderRole === mappedMessage.senderRole)
         ))
         if (existingIndex >= 0) {
@@ -271,6 +321,18 @@ function Conversation({
         return [...locallySentMessages.current, mappedMessage]
       })()
       setMessageDraft('')
+      if (attachments.length > 0) {
+        for (const attachment of attachments) {
+          const url = previewUrls.current.get(attachment.id)
+          if (url) {
+            URL.revokeObjectURL(url)
+            previewUrls.current.delete(attachment.id)
+          }
+        }
+        const sentIds = new Set(attachments.map((attachment) => attachment.id))
+        setAttachments((current) => current.filter((attachment) => !sentIds.has(attachment.id)))
+        setAttachmentErrors([])
+      }
     } catch (error) {
       setSendError(
         error instanceof Error
@@ -445,6 +507,24 @@ function Conversation({
           margin-top: 4px;
           font-size: 9px;
           opacity: .75;
+        }
+        .conversation-page__message-attachment {
+          display: block;
+          margin-top: 8px;
+          color: inherit;
+          overflow-wrap: anywhere;
+        }
+        .conversation-page__message-image {
+          display: block;
+          max-width: 100%;
+          max-height: 240px;
+          border-radius: 6px;
+          object-fit: contain;
+        }
+        .conversation-page__message-attachment a { color: inherit; }
+        .conversation-page__message-attachment-help {
+          display: block;
+          font-size: 11px;
         }
         .conversation-page__message--sender {
           align-self: flex-end;
@@ -701,6 +781,9 @@ function Conversation({
                       || (message.sender === 'receiver' ? companyName : currentImporter)}
                   </span>
                   {message.text}
+                  {message.attachments?.map((attachment, index) => (
+                    <MessageAttachment key={attachment?.id ?? index} attachment={attachment} />
+                  ))}
                   {displayTime && (
                     <time
                       className="conversation-page__message-time"
@@ -723,18 +806,17 @@ function Conversation({
         >
           <label htmlFor="conversation-message">Write a message</label>
           <div className="conversation-page__attachment-actions">
-            <Button variant="outline" size="small" onClick={() => fileInputRef.current.click()}>
+            <Button variant="outline" size="small" disabled={isSendingMessage} onClick={() => fileInputRef.current.click()}>
               <Icon name="paperclip" size={16} /> Attach files
             </Button>
-            <Button variant="outline" size="small" onClick={() => imageInputRef.current.click()}>
+            <Button variant="outline" size="small" disabled={isSendingMessage} onClick={() => imageInputRef.current.click()}>
               <Icon name="image" size={16} /> Attach images
             </Button>
-            <input ref={fileInputRef} type="file" accept={DOCUMENT_ACCEPT} multiple hidden onChange={(event) => handleAttachments(event, 'document')} aria-label="Select files" />
-            <input ref={imageInputRef} type="file" accept={IMAGE_ACCEPT} multiple hidden onChange={(event) => handleAttachments(event, 'image')} aria-label="Select images" />
+            <input ref={fileInputRef} type="file" accept={DOCUMENT_ACCEPT} multiple hidden disabled={isSendingMessage} onChange={(event) => handleAttachments(event, 'document')} aria-label="Select files" />
+            <input ref={imageInputRef} type="file" accept={IMAGE_ACCEPT} multiple hidden disabled={isSendingMessage} onChange={(event) => handleAttachments(event, 'image')} aria-label="Select images" />
           </div>
           <p className="conversation-page__attachment-note">
-            {ALLOWED_ATTACHMENTS_TEXT}{' '}
-            Attachments are previews only and will not be sent or saved.
+            {ALLOWED_ATTACHMENTS_TEXT}
           </p>
           {attachmentErrors.length > 0 && (
             <div className="conversation-page__attachment-errors" role="alert">
@@ -748,6 +830,7 @@ function Conversation({
                   key={attachment.id}
                   attachment={attachment}
                   onRemove={removeAttachment}
+                  disabled={isSendingMessage}
                 />
               ))}
             </ul>
@@ -769,7 +852,7 @@ function Conversation({
             <Button
               type="submit"
               variant="primary"
-              disabled={draftLength === 0 || isDraftTooLong || isSendingMessage}
+              disabled={(draftLength === 0 && attachments.length === 0) || isDraftTooLong || isSendingMessage}
             >
               {isSendingMessage ? 'Sending...' : 'Send'}
             </Button>

@@ -15,6 +15,18 @@ export const IMAGE_ACCEPT = '.jpg,.jpeg,.png'
 export const DOCUMENT_ACCEPT = '.pdf'
 export const ALLOWED_ATTACHMENTS_TEXT = 'PDF, JPG, JPEG or PNG; up to 5 MB per file.'
 
+export function getAttachmentUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return ''
+
+  const url = value.trim()
+  try {
+    const parsed = new URL(url, 'https://example.invalid')
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? url : ''
+  } catch {
+    return ''
+  }
+}
+
 export function validateAttachment(file, kind) {
   const extension = file.name.split('.').pop().toLowerCase()
   const types = kind === 'image' ? imageTypes : documentTypes

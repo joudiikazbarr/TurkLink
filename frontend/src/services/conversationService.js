@@ -203,3 +203,94 @@ export async function sendConversationMessage(conversationId, messageText) {
 
   return data
 }
+
+export async function sendConversationAttachments(
+  conversationId,
+  files,
+  messageText = '',
+) {
+  const normalizedConversationId = normalizeConversationId(conversationId)
+
+  if (!Array.isArray(files) || files.length === 0) {
+    throw new ConversationApiError(
+      'Select at least one attachment.',
+      400,
+    )
+  }
+
+  const trimmedMessage = trimMessageText(messageText)
+
+  if (getMessageLength(trimmedMessage) > MESSAGE_MAX_LENGTH) {
+    throw new ConversationApiError(
+      `Messages can be at most ${MESSAGE_MAX_LENGTH} characters.`,
+      400,
+    )
+  }
+
+  const formData = new FormData()
+
+  if (trimmedMessage) {
+    formData.append('message_text', trimmedMessage)
+  }
+
+  files.forEach((file) => {
+    formData.append('file', file)
+  })
+
+  const headers = {
+    Accept: 'application/json',
+  }
+
+  const csrfToken = getCsrfToken()
+  if (csrfToken) headers['X-CSRFToken'] = csrfToken
+
+  let response
+  let data
+
+  try {
+    response = await fetch(
+      `/api/v1/conversations/${normalizedConversationId}/attachments/`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: formData,
+      },
+    )
+
+    data = await response.json().catch(() => null)
+  } catch {
+    throw new ConversationApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+
+  if (!response.ok) {
+    let message = 'The attachments could not be sent. Please try again.'
+
+    if (response.status === 401) {
+      message = 'Your session has expired. Please sign in again.'
+    } else if (response.status === 403) {
+      const detail = getDetailMessage(data)
+      message = detail === 'Authentication credentials were not provided.'
+        ? 'Your session has expired. Please sign in again.'
+        : 'You do not have permission to send attachments in this conversation.'
+    } else if (response.status === 400) {
+      const detail = getDetailMessage(data)
+      const fileError = Array.isArray(data?.file)
+        ? data.file.join(' ')
+        : null
+
+      message = detail || fileError
+        || 'Please check your attachments and try again.'
+    } else {
+      const detail = getDetailMessage(data)
+      if (detail) message = detail
+    }
+
+    throw new ConversationApiError(message, response.status)
+  }
+
+  return data
+}

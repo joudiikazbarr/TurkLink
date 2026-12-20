@@ -16,8 +16,8 @@ from .models import (
     Category,
     Company,
     Conversation,
+    ConversationAttachmentPreview,
     Message,
-    MessageAttachment,
     Product,
     RFQ
 )
@@ -498,23 +498,6 @@ class ConversationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class MessageAttachmentSerializer(serializers.ModelSerializer):
-    """An attachment of a message (JN-81 3.1). url is a signed URL that
-    works for a limited time; it is null when it could not be created."""
-
-    url = serializers.SerializerMethodField()
-
-    class Meta:
-        model = MessageAttachment
-        fields = ("id", "file_name", "file_type", "url")
-        read_only_fields = fields
-
-    def get_url(self, attachment):
-        return self.context.get("attachment_urls", {}).get(
-            attachment.storage_path
-        )
-
-
 class MessageSerializer(serializers.ModelSerializer):
     """A message in a conversation
     (GET/POST /api/v1/conversations/{conversation_id}/messages/,
@@ -522,8 +505,7 @@ class MessageSerializer(serializers.ModelSerializer):
 
     The fields are the message information in JN-67 (4.2). The sender is
     the participant's company; sender_role (importer or exporter) tells
-    sent and received messages apart. message_text is null for a message
-    that only has attachments.
+    sent and received messages apart.
     """
 
     conversation_id = serializers.IntegerField(read_only=True)
@@ -540,7 +522,6 @@ class MessageSerializer(serializers.ModelSerializer):
         read_only=True
     )
     sent_at = serializers.DateTimeField(source="created_at", read_only=True)
-    attachments = MessageAttachmentSerializer(many=True, read_only=True)
 
     class Meta:
         model = Message
@@ -552,7 +533,6 @@ class MessageSerializer(serializers.ModelSerializer):
             "sender_name",
             "sender_role",
             "sent_at",
-            "attachments",
         )
         read_only_fields = fields
 
@@ -575,7 +555,7 @@ class MessageCreateSerializer(serializers.Serializer):
 
 # Product Owner decision (JN-81 section 2): only PDF, JPG, JPEG and PNG
 # files, up to 5 MB each. Extension -> (image format, or None for PDF;
-# the MIME type saved and served).
+# the MIME type saved).
 ATTACHMENT_TYPES = {
     "pdf": (None, "application/pdf"),
     "jpg": ("JPEG", "image/jpeg"),
@@ -607,51 +587,58 @@ def is_attachment_content_valid(file, image_format):
     return True
 
 
-class AttachmentMessageCreateSerializer(serializers.Serializer):
-    """The body of a message with one or more files (multipart/form-data).
-    The text is optional; its rules are the same as for a text message."""
+class AttachmentPreviewUploadSerializer(serializers.Serializer):
+    """The body of POST /api/v1/conversations/{conversation_id}/attachments/
+    (multipart/form-data): exactly one file, in the field "file". The view
+    refuses a request with more than one file."""
 
-    message_text = serializers.CharField(
-        required=False,
-        allow_blank=True,
-        trim_whitespace=True,
-        max_length=MESSAGE_TEXT_MAX_LENGTH,
-        default=""
-    )
-    # The field can be repeated to send several files in one message.
-    # Empty files are refused in validate_file, with the file's name.
-    file = serializers.ListField(
-        child=serializers.FileField(allow_empty_file=True),
-        allow_empty=False
-    )
+    # Empty files are refused in validate_file, with a clear message.
+    file = serializers.FileField(allow_empty_file=True)
 
-    def validate_file(self, files):
-        errors = [
-            f"{file.name}: {error}"
-            for file in files
-            if (error := self.get_file_error(file))
-        ]
-
-        if errors:
-            raise serializers.ValidationError(errors)
-
-        return files
-
-    def get_file_error(self, file):
+    def validate_file(self, file):
         extension = get_attachment_extension(file.name)
 
         if extension not in ATTACHMENT_TYPES:
-            return "Unsupported file type. Only PDF, JPG, JPEG and PNG are allowed."
+            raise serializers.ValidationError(
+                "Unsupported file type. Only PDF, JPG, JPEG and PNG are allowed."
+            )
 
         if file.size == 0:
-            return "File is empty."
+            raise serializers.ValidationError("File is empty.")
 
         if file.size > ATTACHMENT_MAX_SIZE:
-            return "File exceeds the 5 MB limit."
+            raise serializers.ValidationError("File exceeds the 5 MB limit.")
 
         image_format, _ = ATTACHMENT_TYPES[extension]
 
         if not is_attachment_content_valid(file, image_format):
-            return "The file is damaged or its content does not match its type."
+            raise serializers.ValidationError(
+                "The file is damaged or its content does not match its type."
+            )
 
-        return None
+        return file
+
+
+class AttachmentPreviewSerializer(serializers.ModelSerializer):
+    """A saved preview, returned only to its uploader in the upload
+    response. url is a signed URL that works for a limited time (null
+    when it could not be created); storage_path is never returned."""
+
+    conversation_id = serializers.IntegerField(read_only=True)
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConversationAttachmentPreview
+        fields = (
+            "id",
+            "conversation_id",
+            "file_name",
+            "file_type",
+            "file_size",
+            "created_at",
+            "url",
+        )
+        read_only_fields = fields
+
+    def get_url(self, preview):
+        return self.context.get("urls", {}).get(preview.storage_path)

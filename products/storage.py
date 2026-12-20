@@ -11,11 +11,14 @@ logger = logging.getLogger(__name__)
 
 PRODUCT_IMAGES_BUCKET = "product-images"
 
-# Must be a private bucket: chat files are only for the participants of
-# the conversation, who get short-lived signed URLs.
+# Must be a private bucket. Chat attachments are previews only (JN-81):
+# a file is reached only through a short-lived signed URL, returned to
+# its uploader in the upload response.
 CHAT_ATTACHMENTS_BUCKET = "chat-attachments"
 
-# How long a signed attachment URL works, in seconds (as for product images).
+# How long a signed attachment URL works, in seconds (as for product
+# images). A signed URL is a bearer link: anyone who has it can open the
+# file until it expires.
 ATTACHMENT_URL_EXPIRES_IN = 3600
 
 # Names only: the values are secrets and must never be logged.
@@ -93,10 +96,14 @@ def delete_product_image(file_path):
     get_storage_bucket().remove([file_path])
 
 
-def upload_chat_attachment(file, conversation_id, extension, content_type):
+def upload_chat_attachment(file, conversation_id, company_id, extension,
+                           content_type):
     """Store a validated chat file and return its path. The path uses a
     random name, never the name sent by the user."""
-    file_path = f"conversations/{conversation_id}/{uuid.uuid4()}.{extension}"
+    file_path = (
+        f"conversations/{conversation_id}/{company_id}/"
+        f"{uuid.uuid4()}.{extension}"
+    )
 
     file.seek(0)
 
@@ -120,7 +127,7 @@ def get_chat_attachment_urls(file_paths):
     """Signed URLs for chat files, as {path: url}, in one storage request.
 
     A file whose URL cannot be created is left out and the cause is
-    logged, so the messages can still be shown.
+    logged, so the response can still be returned.
     """
     if not file_paths:
         return {}

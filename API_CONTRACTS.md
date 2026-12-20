@@ -418,31 +418,92 @@ files as described in the project requirements.
 
 ## 10. File Upload APIs
 
-### 10.1. Upload Chat Attachment
+**Product Owner decision (JN-81):** chat attachments are **preview-only**,
+and saving them in Supabase is allowed. A saved file is a preview that
+belongs to its uploader: it is not sent as a message and is not shown to
+the other participant. Sending attachments to the recipient is not part
+of the MVP.
+
+### 10.1. Upload Attachment Preview
 
 **Endpoint:**
 `POST /api/v1/conversations/{conversation_id}/attachments/`
 
-**Authentication:** Required.
+**Authentication:** Required (session and CSRF token).
+
+**Access:** Conversation participants only (the conversation's Importer
+company or Exporter company). Anyone else gets `404`, as for a
+conversation that does not exist.
 
 **Content-Type:** `multipart/form-data`
 
-**Purpose:** Upload an image or file associated with a conversation.
+**Request:** exactly one file, in the field `file`.
 
-**Storage architecture:**
+**File rules (Product Owner decision):**
 
--   The actual file is stored in Supabase Storage.
--   File references and associated metadata are stored in PostgreSQL.
--   File access must be restricted to authorized users.
+-   Allowed types: PDF (`.pdf`), JPG/JPEG (`.jpg`, `.jpeg`) and PNG
+    (`.png`). All other types are refused.
+-   Maximum size: 5 MB per file. Empty files are refused.
+-   The file's content must match its extension; the type sent by the
+    client is not trusted.
+-   One file per request. A request with more than one file is refused.
 
-### 10.2. Attach File to Message
+**What the upload does:**
 
-**Endpoint:** `POST /api/v1/conversations/{conversation_id}/messages/`
+-   Stores the file in the private Supabase Storage bucket
+    `chat-attachments`, under a random name.
+-   Saves its metadata in the `conversation_attachment_previews` table,
+    owned by the uploader's company.
+-   Does **not** create a message, does **not** change the
+    conversation's last activity, and is **never** returned by the
+    messages endpoints (9.3, 9.4) or to the other participant.
 
-**Purpose:** Send a message containing an attachment.
+**Success response:** `201 Created`
 
-The attachment must be associated with the relevant conversation and
-message.
+```json
+{
+  "id": 12,
+  "conversation_id": 3,
+  "file_name": "Offer.pdf",
+  "file_type": "application/pdf",
+  "file_size": 48213,
+  "created_at": "2026-12-20T09:30:00Z",
+  "url": "https://<project>.supabase.co/storage/v1/object/sign/chat-attachments/..."
+}
+```
+
+-   `url` is a signed URL for the file that works for one hour. It is
+    `null` when the link cannot be created. The storage path is never
+    returned.
+-   **A signed URL is a bearer link:** anyone who has it can open the
+    file until it expires. It is returned only in the uploader's own
+    upload response, but it is not technically limited to the uploader.
+-   There is no endpoint that lists or returns saved previews later.
+
+**Error responses:**
+
+-   `400 Bad Request`: no file, more than one file, an unsupported type,
+    an empty file, a file over 5 MB, or content that does not match the
+    extension. Errors are returned under `file`.
+-   `403 Forbidden`: not signed in, or missing CSRF token.
+-   `404 Not Found`: the conversation does not exist or the user is not
+    a participant: `{"detail": "Conversation not found."}`.
+-   `415 Unsupported Media Type`: the body is not `multipart/form-data`.
+-   `500 Internal Server Error`: the file could not be saved:
+    `{"detail": "The file could not be saved. Please try again."}`.
+    Nothing is kept: an uploaded file is removed from storage when its
+    record cannot be saved (if the removal itself fails, it is logged).
+
+**Retention and deletion:** not defined yet. Saved previews are kept
+until the Product Owner decides on a retention or deletion policy; there
+is no endpoint to delete them.
+
+### 10.2. Attach File to Message --- Out of MVP Scope
+
+Sending a message that contains an attachment is **not** part of the MVP
+(Product Owner decision: preview-only). The messages endpoints (9.3, 9.4)
+handle text only: `message_text` is required and messages have no
+attachment fields.
 
 ## 11. Profile APIs --- Should Have
 
@@ -529,7 +590,8 @@ The backend must enforce the following rules:
     products.
 5.  Importers can access only their own Price Requests.
 6.  Only conversation participants can access conversation messages and
-    attachments.
+    upload attachment previews. A saved preview is returned only to its
+    uploader and never to the other participant.
 7.  Users can update only their own profiles and settings.
 8.  Users can access only their own notifications.
 9.  File access must be authorized.

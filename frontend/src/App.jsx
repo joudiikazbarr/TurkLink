@@ -156,11 +156,18 @@ function App() {
         setMode('login')
       }
     } catch (error) {
-      if (error.fieldErrors && Object.keys(error.fieldErrors).length > 0) {
-        setFieldErrors(error.fieldErrors)
-      } else {
+      // Field errors are shown under their fields; any other error (such
+      // as a duplicate email) is shown as well, never hidden by them.
+      const backendFieldErrors = error.fieldErrors || {}
+      const hasFieldErrors = Object.keys(backendFieldErrors).length > 0
+      const generalMessage = hasFieldErrors
+        ? error.generalMessage
+        : error.message
+
+      if (hasFieldErrors) setFieldErrors(backendFieldErrors)
+      if (generalMessage || !hasFieldErrors) {
         setErrorMessage(
-          error.message || 'Something went wrong. Please try again.'
+          generalMessage || 'Something went wrong. Please try again.'
         )
       }
     } finally {

@@ -12,14 +12,19 @@ export function getCsrfToken() {
 // Error carrying the HTTP status, so callers can tell
 // "not signed in" (401) apart from other failures.
 // fieldErrors maps form fields (fullName, companyName) to backend messages.
+// generalMessage is the error that belongs to no field shown with an
+// inline error (such as a duplicate email), or '' when there is none.
 export class AuthError extends Error {
-  constructor(message, status, fieldErrors = {}) {
+  constructor(message, status, fieldErrors = {}, generalMessage = message) {
     super(message)
     this.name = 'AuthError'
     this.status = status
     this.fieldErrors = fieldErrors
+    this.generalMessage = generalMessage
   }
 }
+
+const GENERIC_ERROR = 'Something went wrong. Please try again.'
 
 function firstMessage(value) {
   return Array.isArray(value) ? value[0] : value
@@ -54,17 +59,19 @@ async function authRequest(endpoint, options = {}) {
     if (fullNameError) fieldErrors.fullName = fullNameError
     if (companyNameError) fieldErrors.companyName = companyNameError
 
+    const hasFieldErrors = Object.keys(fieldErrors).length > 0
+    const generalMessage = firstMessage(data.detail)
+      || firstMessage(data.non_field_errors)
+      || firstMessage(data.email)
+      || firstMessage(data.password)
+      || firstMessage(data.role)
+      || (hasFieldErrors ? '' : GENERIC_ERROR)
+
     throw new AuthError(
-      data.detail ||
-      data.non_field_errors?.[0] ||
-      data.email?.[0] ||
-      data.password?.[0] ||
-      data.role?.[0] ||
-      fullNameError ||
-      companyNameError ||
-      'Something went wrong. Please try again.',
+      generalMessage || fullNameError || companyNameError,
       response.status,
-      fieldErrors
+      fieldErrors,
+      generalMessage
     )
   }
 

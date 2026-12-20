@@ -41,8 +41,9 @@ are checked and sent.
   linked company with the Company Name, in one transaction. For an
   Importer, it saves only the user.
 - After a successful registration, the form shows "Account created
-  successfully. Sign in to continue.", clears Full Name, Company Name,
-  Email Address and Password, and switches to Login.
+  successfully. Sign in to continue.", clears Full Name, Company Name
+  and Password, keeps the Email Address filled in for signing in, and
+  switches to Login.
 
 ### 2.2 Sign-in data
 

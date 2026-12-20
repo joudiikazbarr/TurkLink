@@ -149,7 +149,6 @@ function App() {
         setPassword('')
         setFullName('')
         setCompanyName('')
-        setEmail('')
         setRegistrationMessage(
           'Account created successfully. Sign in to continue.'
         )

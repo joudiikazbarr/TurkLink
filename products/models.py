@@ -246,3 +246,41 @@ class Message(models.Model):
     class Meta:
         managed = False
         db_table = 'messages'
+
+
+class ConversationAttachmentPreview(models.Model):
+    """A file a participant attached to a conversation as a preview only
+    (the conversation_attachment_previews table; JN-81, Product Owner
+    decision: preview-only, saving in Supabase allowed).
+
+    A preview belongs to the uploader's company. It is not a message: it
+    has no message_id, is never returned with the conversation's
+    messages, and is not shown to the other participant. The file itself
+    is in the private Supabase Storage bucket, at storage_path.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+
+    conversation = models.ForeignKey(
+        Conversation,
+        on_delete=models.DB_CASCADE,
+        db_column='conversation_id',
+        related_name='attachment_previews'
+    )
+
+    uploader_company = models.ForeignKey(
+        Company,
+        on_delete=models.DB_CASCADE,
+        db_column='uploader_company_id',
+        related_name='attachment_previews'
+    )
+
+    file_name = models.CharField(max_length=255)
+    storage_path = models.TextField(unique=True)
+    file_type = models.CharField(max_length=100)
+    file_size = models.IntegerField()
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        managed = False
+        db_table = 'conversation_attachment_previews'

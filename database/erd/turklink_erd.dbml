@@ -145,6 +145,9 @@ Table messages {
 }
 
 // 10. Message Attachments
+// Not used in the MVP: chat attachments are preview-only (JN-81, Product
+// Owner decision), so no attachment is sent with a message. Previews are
+// saved in conversation_attachment_previews (11).
 Table message_attachments {
   id bigint [pk, increment]
   message_id bigint [not null]
@@ -152,6 +155,26 @@ Table message_attachments {
   storage_path text [not null]
   file_type varchar(100)
   created_at timestamptz [not null, default: `now()`]
+}
+
+// 11. Conversation Attachment Previews
+// Files saved as previews only (JN-81, Product Owner decision: preview-only,
+// saving in Supabase allowed). A preview belongs to the uploader's company,
+// is not linked to any message and is never shown to the other participant.
+// The file is in the private Supabase Storage bucket chat-attachments.
+Table conversation_attachment_previews {
+  id bigint [pk, increment]
+  conversation_id bigint [not null]
+  uploader_company_id bigint [not null]
+  file_name varchar(255) [not null]
+  storage_path text [not null, unique]
+  file_type varchar(100) [not null, note: 'application/pdf, image/jpeg or image/png']
+  file_size integer [not null, note: '1 to 5242880 bytes (5 MB)']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (conversation_id, uploader_company_id)
+  }
 }
 
 // Relationships
@@ -178,3 +201,6 @@ Ref: messages.conversation_id > conversations.id [delete: cascade]
 Ref: messages.sender_company_id > companies.id
 
 Ref: message_attachments.message_id > messages.id [delete: cascade]
+
+Ref: conversation_attachment_previews.conversation_id > conversations.id [delete: cascade]
+Ref: conversation_attachment_previews.uploader_company_id > companies.id [delete: cascade]

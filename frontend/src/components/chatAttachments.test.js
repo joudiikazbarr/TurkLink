@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  ATTACHMENT_PREVIEW_NOTE,
   ALLOWED_ATTACHMENTS_TEXT,
   DOCUMENT_ACCEPT,
   IMAGE_ACCEPT,
   MAX_ATTACHMENT_SIZE,
   formatAttachmentSize,
   getAttachmentUrl,
+  saveAttachmentPreview,
+  updateAttachment,
   validateAttachment,
 } from './chatAttachments.js'
 
@@ -67,4 +70,56 @@ test('only exposes usable HTTP attachment URLs', () => {
   for (const value of [null, '', '  ', 'javascript:alert(1)', 'data:text/html,test', 'https://']) {
     assert.equal(getAttachmentUrl(value), '')
   }
+})
+
+test('saves one file per call and returns a composer patch, not a message', async () => {
+  const calls = []
+  const preview = { id: 3, conversation_id: 12, file_name: 'offer.pdf', url: null }
+  const upload = async (...args) => {
+    calls.push(args)
+    return preview
+  }
+  const file = new File(['pdf'], 'offer.pdf', { type: 'application/pdf' })
+
+  const patch = await saveAttachmentPreview(upload, '12', file)
+
+  assert.deepEqual(calls, [['12', file]])
+  assert.deepEqual(patch, { status: 'saved', preview, error: '' })
+  assert.equal('message_text' in patch, false)
+  assert.equal('text' in patch, false)
+})
+
+test('reports a failed preview save without throwing', async () => {
+  const file = new File(['pdf'], 'offer.pdf', { type: 'application/pdf' })
+
+  assert.deepEqual(
+    await saveAttachmentPreview(async () => { throw new Error('File is empty.') }, '12', file),
+    { status: 'failed', preview: null, error: 'File is empty.' },
+  )
+  assert.deepEqual(
+    await saveAttachmentPreview(async () => { throw 'boom' }, '12', file),
+    { status: 'failed', preview: null, error: 'The file could not be saved. Please try again.' },
+  )
+
+  let called = false
+  const result = await saveAttachmentPreview(async () => { called = true }, null, file)
+  assert.equal(called, false)
+  assert.equal(result.status, 'failed')
+  assert.match(result.error, /valid ID/)
+})
+
+test('updates only the matching composer attachment', () => {
+  const items = [{ id: 1, status: 'saving' }, { id: 2, status: 'saving' }]
+  const updated = updateAttachment(items, 2, { status: 'saved' })
+
+  assert.deepEqual(updated, [{ id: 1, status: 'saving' }, { id: 2, status: 'saved' }])
+  assert.deepEqual(items[1], { id: 2, status: 'saving' })
+  assert.deepEqual(updateAttachment(items, 99, { status: 'saved' }), items)
+})
+
+test('describes attachments accurately as private, saved previews', () => {
+  assert.match(ATTACHMENT_PREVIEW_NOTE, /previews only/)
+  assert.match(ATTACHMENT_PREVIEW_NOTE, /saved privately/)
+  assert.match(ATTACHMENT_PREVIEW_NOTE, /never sent/)
+  assert.doesNotMatch(ATTACHMENT_PREVIEW_NOTE, /not be (sent or )?saved/)
 })

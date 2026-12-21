@@ -204,43 +204,33 @@ export async function sendConversationMessage(conversationId, messageText) {
   return data
 }
 
-export async function sendConversationAttachments(
-  conversationId,
-  files,
-  messageText = '',
-) {
+/**
+ * Saves one attachment as a private preview:
+ * POST /api/v1/conversations/{id}/attachments/ (API_CONTRACTS.md 10, JN-81).
+ *
+ * Product Owner decision: attachments are preview-only. The backend stores the
+ * file privately for the uploader and returns an attachment preview, never a
+ * chat message, so the result must not be added to the message history. Send
+ * exactly one file per request and no message text; chat messages are still
+ * sent separately with sendConversationMessage.
+ *
+ * Resolves with { id, conversation_id, file_name, file_type, file_size,
+ * created_at, url }. `url` is a short-lived signed link (or null) and should
+ * not be stored or shared.
+ */
+export async function uploadAttachmentPreview(conversationId, file) {
   const normalizedConversationId = normalizeConversationId(conversationId)
 
-  if (!Array.isArray(files) || files.length === 0) {
-    throw new ConversationApiError(
-      'Select at least one attachment.',
-      400,
-    )
-  }
-
-  const trimmedMessage = trimMessageText(messageText)
-
-  if (getMessageLength(trimmedMessage) > MESSAGE_MAX_LENGTH) {
-    throw new ConversationApiError(
-      `Messages can be at most ${MESSAGE_MAX_LENGTH} characters.`,
-      400,
-    )
+  if (typeof Blob === 'undefined' || !(file instanceof Blob)) {
+    throw new ConversationApiError('Select one file to upload.', 400)
   }
 
   const formData = new FormData()
-
-  if (trimmedMessage) {
-    formData.append('message_text', trimmedMessage)
-  }
-
-  files.forEach((file) => {
-    formData.append('file', file)
-  })
+  formData.append('file', file)
 
   const headers = {
     Accept: 'application/json',
   }
-
   const csrfToken = getCsrfToken()
   if (csrfToken) headers['X-CSRFToken'] = csrfToken
 
@@ -267,7 +257,7 @@ export async function sendConversationAttachments(
   }
 
   if (!response.ok) {
-    let message = 'The attachments could not be sent. Please try again.'
+    let message = 'The file could not be saved. Please try again.'
 
     if (response.status === 401) {
       message = 'Your session has expired. Please sign in again.'
@@ -275,15 +265,16 @@ export async function sendConversationAttachments(
       const detail = getDetailMessage(data)
       message = detail === 'Authentication credentials were not provided.'
         ? 'Your session has expired. Please sign in again.'
-        : 'You do not have permission to send attachments in this conversation.'
+        : 'You do not have permission to upload files in this conversation.'
+    } else if (response.status === 404) {
+      message = 'This conversation could not be found.'
     } else if (response.status === 400) {
-      const detail = getDetailMessage(data)
       const fileError = Array.isArray(data?.file)
-        ? data.file.join(' ')
+        && typeof data.file[0] === 'string'
+        ? data.file[0]
         : null
-
-      message = detail || fileError
-        || 'Please check your attachments and try again.'
+      message = getDetailMessage(data) || fileError
+        || 'Please check the file and try again.'
     } else {
       const detail = getDetailMessage(data)
       if (detail) message = detail

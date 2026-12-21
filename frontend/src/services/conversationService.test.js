@@ -4,9 +4,9 @@ import { afterEach, beforeEach, test } from 'node:test'
 import {
   ConversationApiError,
   getConversationMessages,
-  sendConversationAttachments,
   sendConversationMessage,
   startConversation,
+  uploadAttachmentPreview,
 } from './conversationService.js'
 
 const originalFetch = globalThis.fetch
@@ -195,45 +195,79 @@ test('sends a trimmed message with the exact body and CSRF header', async () => 
   assert.deepEqual(JSON.parse(request.options.body), { message_text: 'Hello' })
 })
 
-test('uploads multiple attachments with optional trimmed message text', async () => {
-  const created = {
-    id: 45,
-    message_text: 'See attached',
-    attachments: [{ id: 1, file_name: 'offer.pdf', file_type: 'application/pdf', url: '/offer.pdf' }],
+test('uploads exactly one file as a preview without message text', async () => {
+  const preview = {
+    id: 9,
+    conversation_id: 12,
+    file_name: 'offer.pdf',
+    file_type: 'application/pdf',
+    file_size: 3,
+    created_at: '2026-12-21T10:00:00Z',
+    url: 'https://storage.example/signed/offer.pdf?token=t',
   }
-  const calls = captureRequest(201, created)
-  const files = [
-    new File(['pdf'], 'offer.pdf', { type: 'application/pdf' }),
-    new File(['image'], 'photo.png', { type: 'image/png' }),
-  ]
+  const calls = captureRequest(201, preview)
+  const file = new File(['pdf'], 'offer.pdf', { type: 'application/pdf' })
 
-  assert.deepEqual(await sendConversationAttachments(' 12 ', files, '  See attached  '), created)
+  assert.deepEqual(await uploadAttachmentPreview(' 12 ', file), preview)
+  assert.equal(calls.length, 1)
   assert.equal(calls[0].url, '/api/v1/conversations/12/attachments/')
   assert.equal(calls[0].options.method, 'POST')
   assert.equal(calls[0].options.credentials, 'include')
+  assert.equal(calls[0].options.headers.Accept, 'application/json')
   assert.equal(calls[0].options.headers['X-CSRFToken'], 'abc123')
   assert.equal(calls[0].options.headers['Content-Type'], undefined)
-  assert.equal(calls[0].options.body.get('message_text'), 'See attached')
-  assert.deepEqual(calls[0].options.body.getAll('file').map((file) => file.name), ['offer.pdf', 'photo.png'])
 
-  await sendConversationAttachments(12, [files[0]], '  ')
-  assert.equal(calls[1].options.body.has('message_text'), false)
-  assert.equal(calls[1].options.body.get('file').name, 'offer.pdf')
+  const body = calls[0].options.body
+  assert.ok(body instanceof FormData)
+  assert.deepEqual([...body.keys()], ['file'])
+  assert.equal(body.getAll('file').length, 1)
+  assert.equal(body.get('file').name, 'offer.pdf')
+  assert.equal(body.has('message_text'), false)
 })
 
-test('rejects invalid attachment uploads and surfaces backend errors', async () => {
-  const calls = captureRequest(400, { file: ['offer.pdf: File is empty.'] })
+test('rejects a missing or multiple-file preview upload before making a request', async () => {
+  const calls = captureRequest(201, {})
   const file = new File(['pdf'], 'offer.pdf', { type: 'application/pdf' })
 
-  await assert.rejects(sendConversationAttachments(12, []), /Select at least one attachment/)
-  await assert.rejects(sendConversationAttachments(12, [file], 'a'.repeat(1025)), /1024/)
+  for (const value of [undefined, null, [], [file], 'offer.pdf']) {
+    await assert.rejects(
+      uploadAttachmentPreview(12, value),
+      (error) => error instanceof ConversationApiError
+        && error.status === 400
+        && error.message === 'Select one file to upload.',
+    )
+  }
+  await assert.rejects(uploadAttachmentPreview('abc', file), /Invalid conversation ID/)
   assert.equal(calls.length, 0)
-  await assert.rejects(
-    sendConversationAttachments(12, [file]),
-    (error) => error instanceof ConversationApiError
-      && error.status === 400
-      && error.message === 'offer.pdf: File is empty.',
-  )
+})
+
+test('maps preview upload errors to readable messages', async () => {
+  const file = new File(['pdf'], 'offer.pdf', { type: 'application/pdf' })
+  const cases = [
+    [400, { file: ['File is empty.'] }, 'File is empty.'],
+    [400, { file: ['Upload exactly one file per request.'] }, 'Upload exactly one file per request.'],
+    [400, null, 'Please check the file and try again.'],
+    [401, null, 'Your session has expired. Please sign in again.'],
+    [403, { detail: 'Authentication credentials were not provided.' }, 'Your session has expired. Please sign in again.'],
+    [403, { detail: 'Only importers or exporters can upload.' }, 'You do not have permission to upload files in this conversation.'],
+    [404, { detail: 'Conversation not found.' }, 'This conversation could not be found.'],
+    [503, { detail: 'Attachment previews are not available right now. Please try again later.' }, 'Attachment previews are not available right now. Please try again later.'],
+    [500, { detail: 'The file could not be saved. Please try again.' }, 'The file could not be saved. Please try again.'],
+    [502, null, 'The file could not be saved. Please try again.'],
+  ]
+
+  for (const [status, data, expected] of cases) {
+    captureRequest(status, data)
+    await assert.rejects(
+      uploadAttachmentPreview(12, file),
+      (error) => error instanceof ConversationApiError
+        && error.status === status
+        && error.message === expected,
+    )
+  }
+
+  globalThis.fetch = async () => { throw new TypeError('offline') }
+  await assert.rejects(uploadAttachmentPreview(12, file), /Could not reach the server/)
 })
 
 test('rejects an empty message before making a request', async () => {

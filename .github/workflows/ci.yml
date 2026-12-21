@@ -1,0 +1,111 @@
+# Continuous integration: backend tests, and frontend tests, lint and build.
+#
+# Runs only against throwaway services inside the GitHub runner. It needs no
+# secrets and never connects to Supabase: every database setting below points
+# at the PostgreSQL service container, and Supabase Storage is left
+# unconfigured (the tests mock it).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests (Django)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # Throwaway credentials for the CI-only service container.
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: turklink_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DEBUG: "False"
+      # Every database setting is set explicitly: config/settings.py falls
+      # back to the production Supabase pooler when SUPABASE_DB_HOST is unset.
+      SUPABASE_DB_HOST: localhost
+      SUPABASE_DB_PORT: "5432"
+      SUPABASE_DB_NAME: turklink_ci
+      SUPABASE_DB_USER: postgres
+      SUPABASE_DB_PASSWORD: postgres
+      SUPABASE_DB_SSLMODE: disable
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # Same version as Render (render.yaml: PYTHON_VERSION).
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Refuse any non-local database
+        run: |
+          case "$SUPABASE_DB_HOST" in
+            localhost|127.0.0.1) echo "Database host: $SUPABASE_DB_HOST (CI service container)" ;;
+            *) echo "SUPABASE_DB_HOST must be the local CI database, not $SUPABASE_DB_HOST" >&2; exit 1 ;;
+          esac
+          if [ -n "${SUPABASE_URL:-}" ] || [ -n "${SUPABASE_SECRET_KEY:-}" ]; then
+            echo "Supabase Storage settings must not be set in CI" >&2
+            exit 1
+          fi
+
+      - name: Run backend tests
+        run: python manage.py test --noinput
+
+  frontend:
+    name: Frontend tests, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build

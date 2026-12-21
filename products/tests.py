@@ -785,8 +785,10 @@ class ProductCreateViewTests(UnmanagedTablesTestCase):
         upload.assert_not_called()
 
     def test_exporter_without_company_is_rejected(self, upload):
+        # No profile at all, so no company.
         lone_exporter = make_user('lone@example.com', 'exporter')
         self.client.force_authenticate(lone_exporter)
+        before = Product.objects.count()
 
         response = self.post(self.payload())
 
@@ -795,6 +797,43 @@ class ProductCreateViewTests(UnmanagedTablesTestCase):
             response.json(),
             {'detail': 'Your account is not linked to a company.'},
         )
+        self.assertEqual(Product.objects.count(), before)
+        upload.assert_not_called()
+
+    def test_exporter_with_profile_but_no_company_is_rejected(self, upload):
+        exporter = make_user('profile-only@example.com', 'exporter')
+        Profile.objects.create(
+            user=exporter,
+            full_name='Profile Only',
+            role='exporter',
+        )
+        self.client.force_authenticate(exporter)
+        before = Product.objects.count()
+
+        response = self.post(self.payload())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'Your account is not linked to a company.'},
+        )
+        self.assertEqual(Product.objects.count(), before)
+        upload.assert_not_called()
+
+    def test_company_check_comes_before_field_validation(self, upload):
+        # An invalid form from an exporter without a company gets the
+        # company message, not field errors: nothing else is processed.
+        lone_exporter = make_user('lone-invalid@example.com', 'exporter')
+        self.client.force_authenticate(lone_exporter)
+
+        response = self.post(self.payload(price='0', currency='EUR'))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'Your account is not linked to a company.'},
+        )
+        upload.assert_not_called()
 
     def test_upload_failure_rolls_back_and_is_logged(self, upload):
         upload.side_effect = RuntimeError('storage down')

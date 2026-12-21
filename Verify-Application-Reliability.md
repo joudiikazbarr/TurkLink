@@ -5,7 +5,7 @@
 **Acceptance criterion covered:** Reliability: main features operate consistently and errors are handled without crashes.  
 **Test date:** 21 December 2026  
 **Version tested:** `main` at commit `7ae54e3`  
-**Status:** Not met yet: 1 crash and 1 inconsistent main feature. No application code was changed.
+**Status:** Not met yet: 1 main feature does not work consistently (issue 2). No crash was found. No application code was changed.
 
 ---
 
@@ -38,7 +38,7 @@ The main features tested are the MVP workflows in `API_CONTRACTS.md`:
 
 | ID | Test case | Result |
 |---|---|---|
-| TC-01 | Automated backend tests: 232 tests | 231 passed; 1 failed (issue 1) |
+| TC-01 | Automated backend tests: 232 tests | 231 passed; 1 out-of-date test failed (finding 1); 232 passed after the test was updated |
 | TC-02 | Automated frontend tests, lint and production build | 99 unit tests passed; lint and build passed; `Products.test.js` could not run (section 5) |
 | TC-03 | Every main feature in section 1 run 5 times, by both the Importer and the Exporter (28 steps, 140 requests) | PASS: same result in all 5 rounds; every message reached the other participant |
 | TC-04 | A newly registered Importer starts a chat or requests a price | **FAIL**: always "Importer company was not found." (issue 2) |
@@ -51,7 +51,7 @@ The main features tested are the MVP workflows in `API_CONTRACTS.md`:
 |---|---|---|
 | TC-07 | 122 invalid requests to every main API: missing, wrong-type and very large values, unknown IDs, bad JSON, invalid files, the wrong role, the wrong HTTP method | PASS: no server error (500) and no crash; every answer was JSON |
 | TC-08 | Deployed site: bad JSON, an empty sign-up form, an unknown address and the wrong method | PASS: a clear error (400, 401, 403 or 404); no server error |
-| TC-09 | An Exporter without a company adds a product | **FAIL**: server error 500 (issue 1) |
+| TC-09 | An Exporter without a company adds a product, and Importers use it | PASS: the product is created (201) and can be browsed, compared and requested; no server error. Only starting a chat about it is refused, with "Exporter company was not found." |
 | TC-10 | Send a message while the server is stopped | PASS: "The message could not be sent. Please try again."; the typed text is kept; nothing is saved |
 | TC-11 | Open Products or refresh messages while the server is stopped | PASS: an error with a Try again button; messages already on screen stay |
 | TC-12 | Start the server again and click Try again | PASS: the page works again without a reload; nothing is saved twice |
@@ -60,10 +60,11 @@ The main features tested are the MVP workflows in `API_CONTRACTS.md`:
 
 ## 4. Issues and Observations
 
-1. **Issue: server error when an Exporter without a company adds a product.**
-   - `POST /api/v1/products/` returns 500 instead of 400 with "Your account is not linked to a company."
-   - The failing test is `products.tests.ProductCreateViewTests.test_exporter_without_company_is_rejected`. It was already failing before this task.
-   - New Exporters get a company at sign-up, so this mainly affects older accounts.
+1. **Finding (resolved): an out-of-date test, not a crash.**
+   - `test_exporter_without_company_is_rejected` expected an Exporter without a company to be refused (400).
+   - Since commit `720bb2b` ("Update product ownership to exporter"), products belong to the Exporter user and the company check was removed on purpose. The request now succeeds.
+   - The test failed with an error inside the test only. The real application returns 201.
+   - The test was updated on branch `test/update-product-create-without-company`; all 232 backend tests pass there.
 2. **Issue: Importers who sign up cannot chat or request a price.**
    - Sign-up creates a company for Exporters only.
    - Chatting and price requests need the Importer's company, so they always fail for new Importers. Only Importers whose company was added to the database by hand can use them.
@@ -86,4 +87,4 @@ The main features tested are the MVP workflows in `API_CONTRACTS.md`:
 | Reliability criterion | Result |
 |---|---|
 | Main features operate consistently | Met, except for issue 2 |
-| Errors are handled without crashes | Met, except for issue 1 |
+| Errors are handled without crashes | Met |

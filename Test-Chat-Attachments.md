@@ -5,7 +5,7 @@
 **Requirements:** JN-81 (Attachment Data Requirements) with the final Product Owner decision **"Preview-only"** (saving in Supabase is allowed); `API_CONTRACTS.md` 10.1
 **Version tested:** `main` at commit `badd9ea`. This includes the preview-only backend from PR #81 and the chat page from PR #86.
 **Retest date:** 21 December 2026
-**Status:** All local tests passed. **Production Supabase checks are BLOCKED**: the preview table and the private bucket have not been created yet.
+**Status:** All local tests passed. **Production Supabase checks are BLOCKED**: the preview table and the private bucket have not been set up or verified in production yet.
 
 > **History.** Rama first tested this task on 20 December 2026, against the earlier send-with-message design (commits `305e3ea` and `cf4ad79`). That design was replaced by the Product Owner's preview-only decision. This revision re-tests every case against the merged implementation and keeps the mapping from the original 21 test cases (Appendix).
 
@@ -132,7 +132,7 @@ No browser errors and no requests to any host other than the local servers were 
 
 ## 9. Section E: Production Supabase (BLOCKED)
 
-The `conversation_attachment_previews` table and the private `chat-attachments` bucket **do not exist in production yet**. The stand-in results above **do not count** here.
+The `conversation_attachment_previews` table and the private `chat-attachments` bucket **have not been set up or verified in production yet**. The backend has no migration that creates the table, and no production inspection has been run. The stand-in results above **do not count** here.
 
 | ID | Case | Expected result once set up | Status |
 |---|---|---|---|
@@ -143,7 +143,7 @@ The `conversation_attachment_previews` table and the private `chat-attachments` 
 | PROD-05 | Signed URL of another file, or a changed token | Access refused. | **BLOCKED** |
 | PROD-06 | Signed URL after expiry (about 1 hour) | Access refused. | **BLOCKED** |
 | PROD-07 | The bucket's own size and type limits match the app (5,242,880 bytes; PDF, JPEG, PNG) | They match. | **BLOCKED** |
-| PROD-08 | Production behaviour before setup | Likely **500** "The file could not be saved", **not** 503, because the file is stored before the row is saved and the bucket is missing. | **BLOCKED** (not to be tested on production without approval) |
+| PROD-08 | Production behaviour before setup | Depends on what is missing, because the file is stored before the row is saved. Bucket missing: **500** "The file could not be saved". Bucket present but table missing: **503** "Attachment previews are not available right now". Both responses were reproduced locally (AP-17, AP-18). | **BLOCKED** (not to be tested on production without approval) |
 
 ## 10. Known limitations, observations and open decisions
 

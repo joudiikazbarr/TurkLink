@@ -2,17 +2,18 @@
 
 **Status: NOT RUN.** Every step below still has to be done by an authorized
 person. Nothing in this folder has been run against production. Each script
-was reviewed against `main` at `badd9ea` and tested on local throwaway
-databases only.
+was reviewed against the merged JN-81 code on `main` and tested on local
+throwaway databases only. Production verification is postponed until the end
+of the TurkLink project.
 
-This replaces the earlier PR #81 deployment notes (20 December), which were
-written before the merges. Changes since then:
+Points to keep in mind:
 
-- PR #81 and PR #86 are already merged and live, so setup now comes *after*
-  deployment.
-- The backend reaches the table as the `postgres` database role, not with
-  the service key.
-- The script now also revokes the default table grants.
+- PR #81 (backend) and PR #86 (chat page) are already merged and live, so
+  this setup comes *after* deployment.
+- The backend reaches the table as the `postgres` database role, through the
+  database password. The Supabase secret key is used only for Storage.
+- `02-create-table.sql` enables RLS and also revokes the default table
+  grants from `anon` and `authenticated`.
 - The bucket size limit must be at least 5,242,880 bytes.
 
 ## What is live now, and why setup is needed
@@ -90,18 +91,21 @@ output the steps ask for. Never paste a password, key or full signed URL.
 
 - [ ] One **test importer** account with a company.
 - [ ] One **test exporter** account with a company and **one test product**.
+- [ ] Put `test` in both account e-mails (for example
+  `turklink.test.importer@…`). The check script refuses an e-mail without it.
 - [ ] Use clearly named test data. Real users' accounts must never be used
   for these checks.
+- [ ] Start the test conversation once, either in the app (test importer,
+  test product, Chat with Exporter) or with the script's `--product … --allow-start-conversation`.
+  Note its ID, and use `--conversation <id>` from then on.
 
 ### Step 2b. Optional: PROD-08 before setup
 
 *Explicit approval needed.*
 
-- [ ] `python3 prod_attachment_checks.py pre --product <test product id> --email <test importer email>`
-- This starts the test importer's conversation for the product if it does
-  not exist yet.
-- It makes one upload. If the bucket and the table both exist already, that
-  leaves one test file and one row behind.
+- [ ] `python3 prod_attachment_checks.py pre --conversation <test conversation id> --email <test importer email>`
+- It asks you to confirm before its one upload. If the bucket and the table
+  both exist already, that upload leaves one test file and one row behind.
 - Expected: 500 or 503, as in the table above.
 
 ### Step 3. Create the table
@@ -162,13 +166,20 @@ an empty folder:
   - Supabase designs this key to be public, but still type it only into your
     own terminal, never into a chat.
   - Without it, those checks are reported as NOT TESTED.
-- [ ] `python3 prod_attachment_checks.py main --product <test product id> --email <test importer email>`
+- [ ] `python3 prod_attachment_checks.py main --conversation <test conversation id> --email <test importer email>`
   - Covers PROD-01, PROD-03 (API), PROD-04 and PROD-05.
-  - Uploads 2 tiny test files (one PDF, one PNG).
-  - Note the conversation id it prints.
+  - Before uploading, it shows the target host, the account, the
+    conversation (with its message count and senders) and the 2 tiny test
+    files (one PDF, one PNG). It goes ahead only if you type the
+    conversation ID.
+  - If you do not have the conversation ID yet, use
+    `--product <test product id> --allow-start-conversation` instead of
+    `--conversation`. The script then also asks you to type the product ID
+    before it starts or reuses the conversation.
 - [ ] `python3 prod_attachment_checks.py messages --conversation <id> --email <test exporter email> --role exporter`
   - Covers PROD-03 from the other participant's side.
-  - Read-only.
+  - Read-only. Run it in the same folder, after a successful `main` for the
+    same conversation; otherwise it reports NOT TESTED.
 - [ ] Manual check, for PROD-03 on the deployed site:
   - Sign in as the test importer on the Vercel site.
   - Open the test product, then Chat with Exporter.
@@ -177,7 +188,7 @@ an empty folder:
   - Reload the page. Expected: no attachment in the message history.
 - [ ] **More than 61 minutes after `main`**, in the same folder:
   `python3 prod_attachment_checks.py expiry` (PROD-06).
-- [ ] Copy the JSON block that each phase prints back.
+- [ ] Copy back the JSON block that each phase prints.
 - [ ] Then delete `prod82-urls.json`: it holds bearer links.
 
 How to read the outcomes:
@@ -186,8 +197,25 @@ How to read the outcomes:
 - **FAIL**: the case was run and the evidence did not match.
 - **CHECK**: an unexpected answer, such as a 5xx or a network error. It is
   not counted as a pass.
-- **NOT TESTED**: the case was not run.
+- **NOT TESTED**: the case was not run. The reason is given, for example
+  that the run stopped, the write was not confirmed, or the uploads failed.
 - **OBSERVED**: PROD-08 only. The result is recorded, not judged.
+
+Exit code: 0 with no FAIL or CHECK; 1 if any FAIL or CHECK; 2 if the run
+stopped or was refused before its checks finished.
+
+Safeguards in the script (each can be lifted only with its own flag, after
+checking that the account and conversation really are the test ones):
+
+| Safeguard | Flag to lift it |
+|---|---|
+| A typed confirmation before every production write | none: it cannot be skipped |
+| `--product` may start a conversation | `--allow-start-conversation` (and the product ID is still asked) |
+| The account e-mail must contain `test` | `--allow-non-test-email` |
+| The host must be the TurkLink backend or Vercel site | `--allow-other-host` |
+| A conversation with more than 20 messages is refused | `--allow-busy-conversation` |
+| The signed-in session must match the e-mail and role given | none |
+| The password is only sent over https (plain http only to localhost) | none |
 
 ### Step 7. Record the results
 

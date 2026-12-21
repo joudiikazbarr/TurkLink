@@ -42,7 +42,7 @@ Points to keep in mind:
 | `01-readonly-inspection.sql` | One SELECT, returns JSON | No |
 | `02-create-table.sql` | CREATE TABLE, index, RLS, REVOKE, all in one transaction | **Yes**: schema |
 | `03-post-setup-verification.sql` | One SELECT, returns JSON (PROD-02, PROD-07) | No |
-| `prod_attachment_checks.py` | HTTP checks (PROD-01, 03 to 06, 08) | **Yes** in the `pre` and `main` phases: test uploads |
+| `prod_attachment_checks.py` | HTTP checks (PROD-01, 03 to 06, 08) | **Yes**: a sign-in session in every phase except `expiry`; test uploads in `pre` and `main`; with `--product`, possibly a new conversation |
 
 None of these files contains a credential. The project ref and the Render
 host they mention are already public in `config/settings.py` and
@@ -158,7 +158,28 @@ Supabase dashboard: Storage, then New bucket.
 *Covered by the step 2 approval: test accounts only.*
 
 Run these on your own computer, with Python 3 (standard library only), from
-an empty folder:
+an empty folder, **directly in a terminal**. For a production host, `pre` and
+`main` refuse to start when their input is piped or redirected, and every
+confirmation is read from the terminal itself (`/dev/tty`), not from
+standard input. Only a local backend (`127.0.0.1` or `localhost`) accepts
+answers from piped input, for testing.
+
+What the script writes in production:
+
+- **Signing in** (every phase except `expiry`) creates a server-side session
+  for the test account, and Django records the account's last login time.
+  This happens before any confirmation. The script signs out at the end of
+  every run, which deletes that session; the sign-out is listed too.
+- **Test data**, only after a typed confirmation: the uploads in `pre` (1
+  file) and `main` (2 files), and with `--product` the start of a
+  conversation if none exists yet. No message is ever created or sent.
+- `messages` and `expiry` write no test data.
+- Every write attempt and the server's answer is printed as a `WRITE` line
+  as soon as the answer arrives, and listed under `"writes"` in the JSON block,
+  also when the run stops part-way. For example: a conversation that was
+  created before an upload was declined, or a first upload that was saved
+  before the second one failed. A write whose answer never arrived is
+  listed as "not known whether this was written".
 
 - [ ] Optional, for the public-key checks of PROD-02 and PROD-04: set the
   environment variable `PROD82_PUBLISHABLE_KEY` to the project's publishable
@@ -169,17 +190,26 @@ an empty folder:
 - [ ] `python3 prod_attachment_checks.py main --conversation <test conversation id> --email <test importer email>`
   - Covers PROD-01, PROD-03 (API), PROD-04 and PROD-05.
   - Before uploading, it shows the target host, the account, the
-    conversation (with its message count and senders) and the 2 tiny test
-    files (one PDF, one PNG). It goes ahead only if you type the
-    conversation ID.
+    conversation (with its message count and the companies that sent its
+    messages) and the 2 tiny test files (one PDF, one PNG). It goes ahead
+    only if you type the conversation ID shown there; the prompt does not
+    repeat it.
+  - With `--conversation`, the API does not say which company is on the
+    other side of the conversation: the script can only show the senders of
+    existing messages. A new conversation has none. Check the ID against
+    the test conversation you noted in step 2.
   - If you do not have the conversation ID yet, use
     `--product <test product id> --allow-start-conversation` instead of
-    `--conversation`. The script then also asks you to type the product ID
-    before it starts or reuses the conversation.
+    `--conversation`. The script first reads the product (read-only) and
+    shows its exporter's company and e-mail. It refuses a product whose
+    exporter e-mail has no `test` in it, unless `--allow-non-test-exporter`
+    is given. You then type the product ID before it starts or reuses the
+    conversation.
 - [ ] `python3 prod_attachment_checks.py messages --conversation <id> --email <test exporter email> --role exporter`
   - Covers PROD-03 from the other participant's side.
-  - Read-only. Run it in the same folder, after a successful `main` for the
-    same conversation; otherwise it reports NOT TESTED.
+  - It writes no test data (only the sign-in session, ended at the end).
+    Run it in the same folder, after a successful `main` for the same
+    conversation; otherwise it reports NOT TESTED and exits with 2.
 - [ ] Manual check, for PROD-03 on the deployed site:
   - Sign in as the test importer on the Vercel site.
   - Open the test product, then Chat with Exporter.
@@ -198,22 +228,28 @@ How to read the outcomes:
 - **CHECK**: an unexpected answer, such as a 5xx or a network error. It is
   not counted as a pass.
 - **NOT TESTED**: the case was not run. The reason is given, for example
-  that the run stopped, the write was not confirmed, or the uploads failed.
+  that the run stopped, the write was not confirmed, the uploads failed, or
+  the optional publishable key was not set.
 - **OBSERVED**: PROD-08 only. The result is recorded, not judged.
 
-Exit code: 0 with no FAIL or CHECK; 1 if any FAIL or CHECK; 2 if the run
-stopped or was refused before its checks finished.
+Exit code: 1 if any case is FAIL or CHECK; otherwise 2 if the run stopped
+or a required case is NOT TESTED; otherwise 0. The three public-key cases
+are optional: NOT TESTED there does not change the exit code.
 
-Safeguards in the script (each can be lifted only with its own flag, after
-checking that the account and conversation really are the test ones):
+Safeguards in the script. The e-mail, exporter and message-count rules are
+**heuristics**: they catch mistakes such as a wrong ID or a personal
+account, but they cannot prove that an account or a conversation is a test
+one. They do not replace using the dedicated test accounts from step 2.
 
 | Safeguard | Flag to lift it |
 |---|---|
-| A typed confirmation before every production write | none: it cannot be skipped |
+| A typed confirmation before each test-data write (not before signing in) | none |
+| For a production host: confirmations come from the terminal; `pre` and `main` refuse piped or redirected input | none (only a local backend reads piped answers) |
 | `--product` may start a conversation | `--allow-start-conversation` (and the product ID is still asked) |
-| The account e-mail must contain `test` | `--allow-non-test-email` |
+| The account e-mail must contain `test` (heuristic) | `--allow-non-test-email` |
+| With `--product`, the exporter's e-mail must contain `test` (heuristic) | `--allow-non-test-exporter` |
 | The host must be the TurkLink backend or Vercel site | `--allow-other-host` |
-| A conversation with more than 20 messages is refused | `--allow-busy-conversation` |
+| A conversation with more than 20 messages is refused (heuristic) | `--allow-busy-conversation` |
 | The signed-in session must match the e-mail and role given | none |
 | The password is only sent over https (plain http only to localhost) | none |
 
@@ -227,8 +263,14 @@ checking that the account and conversation really are the test ones):
 ## What the test run leaves in production
 
 - 2 files and 2 rows from `main`, plus 1 of each from `pre` if it is run and
-  the setup already exists.
-- The test accounts, company, product and conversation.
+  the setup already exists. A first upload that succeeded stays even if the
+  second one fails.
+- The test accounts, company, product and conversation (also a conversation
+  started with `--product` when the run then stopped).
+- Each test account's last login time. The script's sign-out deletes the
+  session it created. If the sign-out gets no answer, that session stays
+  valid until it expires (Django's default: two weeks), and its row stays in `django_session` until Django's
+  `clearsessions` removes expired rows.
 - There is no delete endpoint, and the retention policy is still an open
   Product Owner decision. Removing test data later is a **separate,
   explicitly approved** step.

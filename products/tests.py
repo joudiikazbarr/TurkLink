@@ -784,17 +784,18 @@ class ProductCreateViewTests(UnmanagedTablesTestCase):
         self.assertEqual(self.post(self.payload()).status_code, 403)
         upload.assert_not_called()
 
-    def test_exporter_without_company_is_rejected(self, upload):
+    def test_exporter_without_company_can_create_product(self, upload):
+        # Products belong to the Exporter user (commit 720bb2b), so an
+        # Exporter without a company can still add a product.
+        upload.return_value = 'products/new.png'
         lone_exporter = make_user('lone@example.com', 'exporter')
         self.client.force_authenticate(lone_exporter)
 
         response = self.post(self.payload())
 
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            response.json(),
-            {'detail': 'Your account is not linked to a company.'},
-        )
+        self.assertEqual(response.status_code, 201)
+        product = Product.objects.get(id=response.json()['product']['id'])
+        self.assertEqual(product.exporter, lone_exporter)
 
     def test_upload_failure_rolls_back_and_is_logged(self, upload):
         upload.side_effect = RuntimeError('storage down')

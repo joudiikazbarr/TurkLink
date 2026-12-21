@@ -203,3 +203,85 @@ export async function sendConversationMessage(conversationId, messageText) {
 
   return data
 }
+
+/**
+ * Saves one attachment as a private preview:
+ * POST /api/v1/conversations/{id}/attachments/ (API_CONTRACTS.md 10, JN-81).
+ *
+ * Product Owner decision: attachments are preview-only. The backend stores the
+ * file privately for the uploader and returns an attachment preview, never a
+ * chat message, so the result must not be added to the message history. Send
+ * exactly one file per request and no message text; chat messages are still
+ * sent separately with sendConversationMessage.
+ *
+ * Resolves with { id, conversation_id, file_name, file_type, file_size,
+ * created_at, url }. `url` is a short-lived signed link (or null) and should
+ * not be stored or shared.
+ */
+export async function uploadAttachmentPreview(conversationId, file) {
+  const normalizedConversationId = normalizeConversationId(conversationId)
+
+  if (typeof Blob === 'undefined' || !(file instanceof Blob)) {
+    throw new ConversationApiError('Select one file to upload.', 400)
+  }
+
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const headers = {
+    Accept: 'application/json',
+  }
+  const csrfToken = getCsrfToken()
+  if (csrfToken) headers['X-CSRFToken'] = csrfToken
+
+  let response
+  let data
+
+  try {
+    response = await fetch(
+      `/api/v1/conversations/${normalizedConversationId}/attachments/`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: formData,
+      },
+    )
+
+    data = await response.json().catch(() => null)
+  } catch {
+    throw new ConversationApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+
+  if (!response.ok) {
+    let message = 'The file could not be saved. Please try again.'
+
+    if (response.status === 401) {
+      message = 'Your session has expired. Please sign in again.'
+    } else if (response.status === 403) {
+      const detail = getDetailMessage(data)
+      message = detail === 'Authentication credentials were not provided.'
+        ? 'Your session has expired. Please sign in again.'
+        : 'You do not have permission to upload files in this conversation.'
+    } else if (response.status === 404) {
+      message = 'This conversation could not be found.'
+    } else if (response.status === 400) {
+      const fileError = Array.isArray(data?.file)
+        && typeof data.file[0] === 'string'
+        ? data.file[0]
+        : null
+      message = getDetailMessage(data) || fileError
+        || 'Please check the file and try again.'
+    } else {
+      const detail = getDetailMessage(data)
+      if (detail) message = detail
+    }
+
+    throw new ConversationApiError(message, response.status)
+  }
+
+  return data
+}

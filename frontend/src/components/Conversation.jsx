@@ -4,14 +4,19 @@ import Card from './ui/Card.jsx'
 import Icon from './Icon.jsx'
 import {
   ALLOWED_ATTACHMENTS_TEXT,
+  ATTACHMENT_PREVIEW_NOTE,
   DOCUMENT_ACCEPT,
   IMAGE_ACCEPT,
   formatAttachmentSize,
+  getAttachmentUrl,
+  saveAttachmentPreview,
+  updateAttachment,
   validateAttachment,
 } from './chatAttachments.js'
 import {
   getConversationMessages,
   sendConversationMessage,
+  uploadAttachmentPreview,
 } from '../services/conversationService.js'
 import {
   MESSAGE_MAX_LENGTH,
@@ -29,7 +34,37 @@ import {
   finishConversationRefresh,
 } from './conversationViewState.js'
 
-function AttachmentPreview({ attachment, onRemove }) {
+function AttachmentPreviewStatus({ attachment }) {
+  if (attachment.status === 'saving') {
+    return <span role="status">Saving preview privately...</span>
+  }
+  if (attachment.status === 'failed') {
+    return (
+      <span className="conversation-page__attachment-failed" role="alert">
+        Not saved: {attachment.error}
+      </span>
+    )
+  }
+  if (attachment.status === 'saved') {
+    const savedUrl = getAttachmentUrl(attachment.preview?.url)
+    return (
+      <span role="status">
+        Saved privately (not sent)
+        {savedUrl && (
+          <>
+            {' '}&middot;{' '}
+            <a href={savedUrl} target="_blank" rel="noopener noreferrer">Open saved copy</a>
+          </>
+        )}
+      </span>
+    )
+  }
+  return null
+}
+
+// Attachments are preview-only (JN-81): they are shown in the composer only and
+// are never added to the conversation message history.
+export function AttachmentPreview({ attachment, onRemove }) {
   const { file, kind, previewUrl } = attachment
 
   return (
@@ -42,11 +77,13 @@ function AttachmentPreview({ attachment, onRemove }) {
       <span className="conversation-page__attachment-details">
         <strong title={file.name}>{file.name}</strong>
         <span>{file.name.split('.').pop().toUpperCase()} &middot; {formatAttachmentSize(file.size)}</span>
+        <AttachmentPreviewStatus attachment={attachment} />
       </span>
       <button
         type="button"
         className="conversation-page__attachment-remove"
         aria-label={`Remove ${file.name}`}
+        disabled={attachment.status === 'saving'}
         onClick={() => onRemove(attachment.id)}
       >
         <Icon name="close" size={16} />
@@ -152,13 +189,26 @@ function Conversation({
         const id = nextAttachmentId.current++
         const previewUrl = kind === 'image' ? URL.createObjectURL(file) : ''
         if (previewUrl) previewUrls.current.set(id, previewUrl)
-        accepted.push({ id, file, kind, previewUrl })
+        accepted.push({ id, file, kind, previewUrl, status: 'saving', preview: null, error: '' })
       }
     }
 
     setAttachments((current) => [...current, ...accepted])
     setAttachmentErrors(errors)
     event.target.value = ''
+
+    // One request per file and no message text: the response is a private
+    // preview, so it only updates this composer item, never `messages`.
+    const normalizedConversationId = normalizeConversationId(conversationId)
+    for (const attachment of accepted) {
+      saveAttachmentPreview(
+        uploadAttachmentPreview,
+        normalizedConversationId,
+        attachment.file,
+      ).then((patch) => {
+        setAttachments((current) => updateAttachment(current, attachment.id, patch))
+      })
+    }
   }
 
   function removeAttachment(id) {
@@ -512,7 +562,9 @@ function Conversation({
           font-size: 12px;
           line-height: 1.5;
         }
-        .conversation-page__attachment-errors { color: #a51d35; }
+        .conversation-page__attachment-errors,
+        .conversation-page__attachment-failed { color: #a51d35; }
+        .conversation-page__attachment-details a { color: #a51d35; }
         .conversation-page__attachments {
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
@@ -574,6 +626,7 @@ function Conversation({
         }
         .conversation-page__attachment-remove:hover { background: #fff1f3; color: #a51d35; }
         .conversation-page__attachment-remove:focus-visible { outline: 2px solid #c6283d; }
+        .conversation-page__attachment-remove:disabled { cursor: not-allowed; opacity: .5; }
         @media (max-width: 600px) {
           .conversation-page { padding: 20px 14px; }
           .conversation-page__heading,
@@ -734,7 +787,7 @@ function Conversation({
           </div>
           <p className="conversation-page__attachment-note">
             {ALLOWED_ATTACHMENTS_TEXT}{' '}
-            Attachments are previews only and will not be sent or saved.
+            {ATTACHMENT_PREVIEW_NOTE}
           </p>
           {attachmentErrors.length > 0 && (
             <div className="conversation-page__attachment-errors" role="alert">

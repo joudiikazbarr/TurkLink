@@ -1,16 +1,26 @@
 import logging
+import os
 
 from rest_framework import serializers
 from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.contrib.auth import get_user_model
+from PIL import Image
 from supabase import create_client
 
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import serializers
 
-from .models import Category, Company, Conversation, Message, Product, RFQ
+from .models import (
+    Category,
+    Company,
+    Conversation,
+    ConversationAttachmentPreview,
+    Message,
+    Product,
+    RFQ
+)
 from .storage import get_storage_bucket
 
 logger = logging.getLogger(__name__)
@@ -541,3 +551,94 @@ class MessageCreateSerializer(serializers.Serializer):
         trim_whitespace=True,
         max_length=MESSAGE_TEXT_MAX_LENGTH
     )
+
+
+# Product Owner decision (JN-81 section 2): only PDF, JPG, JPEG and PNG
+# files, up to 5 MB each. Extension -> (image format, or None for PDF;
+# the MIME type saved).
+ATTACHMENT_TYPES = {
+    "pdf": (None, "application/pdf"),
+    "jpg": ("JPEG", "image/jpeg"),
+    "jpeg": ("JPEG", "image/jpeg"),
+    "png": ("PNG", "image/png"),
+}
+ATTACHMENT_MAX_SIZE = 5 * 1024 * 1024
+
+
+def get_attachment_extension(file_name):
+    return os.path.splitext(file_name)[1].lstrip(".").lower()
+
+
+def is_attachment_content_valid(file, image_format):
+    """Whether the file's content is what its extension says. The type
+    sent by the client is not trusted."""
+    file.seek(0)
+
+    if image_format is None:
+        return file.read(5) == b"%PDF-"
+
+    try:
+        with Image.open(file, formats=[image_format]) as image:
+            image.verify()
+    except Exception:
+        # Pillow raises different errors for damaged and oversized images.
+        return False
+
+    return True
+
+
+class AttachmentPreviewUploadSerializer(serializers.Serializer):
+    """The body of POST /api/v1/conversations/{conversation_id}/attachments/
+    (multipart/form-data): exactly one file, in the field "file". The view
+    refuses a request with more than one file."""
+
+    # Empty files are refused in validate_file, with a clear message.
+    file = serializers.FileField(allow_empty_file=True)
+
+    def validate_file(self, file):
+        extension = get_attachment_extension(file.name)
+
+        if extension not in ATTACHMENT_TYPES:
+            raise serializers.ValidationError(
+                "Unsupported file type. Only PDF, JPG, JPEG and PNG are allowed."
+            )
+
+        if file.size == 0:
+            raise serializers.ValidationError("File is empty.")
+
+        if file.size > ATTACHMENT_MAX_SIZE:
+            raise serializers.ValidationError("File exceeds the 5 MB limit.")
+
+        image_format, _ = ATTACHMENT_TYPES[extension]
+
+        if not is_attachment_content_valid(file, image_format):
+            raise serializers.ValidationError(
+                "The file is damaged or its content does not match its type."
+            )
+
+        return file
+
+
+class AttachmentPreviewSerializer(serializers.ModelSerializer):
+    """A saved preview, returned only to its uploader in the upload
+    response. url is a signed URL that works for a limited time (null
+    when it could not be created); storage_path is never returned."""
+
+    conversation_id = serializers.IntegerField(read_only=True)
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ConversationAttachmentPreview
+        fields = (
+            "id",
+            "conversation_id",
+            "file_name",
+            "file_type",
+            "file_size",
+            "created_at",
+            "url",
+        )
+        read_only_fields = fields
+
+    def get_url(self, preview):
+        return self.context.get("urls", {}).get(preview.storage_path)

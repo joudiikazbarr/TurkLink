@@ -18,7 +18,9 @@ What this script writes in production:
         is ever created or sent.
   * 'messages' and 'expiry' write no test data.
   * Every write and its result is listed under "writes" in the output,
-    including when the run stops part-way.
+    including when the run stops part-way, is interrupted with Ctrl-C, or
+    stops on an unexpected error (the original error is shown first). The
+    script then still signs out if it had signed in.
 
 Confirmation:
   * The confirmation shows the target host, the account, the product and its
@@ -52,7 +54,9 @@ delete that file afterwards. The optional publishable key
 and only sent over HTTPS.
 
 Outcomes: PASS (run, evidence matched), FAIL (run, evidence did not match),
-CHECK (an unexpected answer such as a 5xx or a network error; not a pass),
+CHECK (an unexpected answer such as a 5xx, a 408, a 429 or a network error,
+a 401 or 403 on the uploader's own follow-up requests, or for PROD-06 a refusal
+that does not clearly say the link expired; not a pass),
 NOT TESTED (not run, with the reason), OBSERVED (PROD-08 only; recorded, not
 judged).
 Exit code: 1 if any FAIL or CHECK; otherwise 2 if the run stopped or a
@@ -68,7 +72,7 @@ Usage (run from an empty folder; see README.md for the full checklist):
 Optional: --base https://turklink-backend.onrender.com (default), or the
 Vercel site https://turk-link-xi.vercel.app, which forwards /api/ to it.
 """
-import argparse, getpass, http.cookiejar, io, json, os, re, struct, sys, time, uuid, zlib
+import argparse, getpass, http.cookiejar, io, json, os, re, struct, sys, time, traceback, uuid, zlib
 import urllib.error, urllib.parse, urllib.request
 
 URLS_FILE = "prod82-urls.json"
@@ -113,16 +117,47 @@ def redact(text):
 def safe_body(b):
     return json.loads(redact(json.dumps(b))) if isinstance(b, (dict, list)) else redact(b)
 
-def refused(status):
-    """A refusal counts only as an HTTP 4xx. A 200, a 5xx or a network error is not a PASS."""
-    return status is not None and 400 <= status < 500
+# 408 (timeout) and 429 (rate limit) say nothing about access control.
+NOT_A_REFUSAL = (408, 429)
 
 def unexpected(status):
-    """No answer, or a server error: reported as CHECK, never as PASS or FAIL."""
-    return status is None or status >= 500
+    """No answer, a server error, a timeout or a rate limit: reported as CHECK, never as PASS or FAIL."""
+    return status is None or status >= 500 or status in NOT_A_REFUSAL
+
+def refused(status):
+    """A refusal counts only as an HTTP 4xx other than 408 and 429.
+    A 200, a 5xx, a 408, a 429 or a network error is not a PASS."""
+    return status is not None and 400 <= status < 500 and not unexpected(status)
 
 def judged(ok, *statuses):
     return "PASS" if ok else ("CHECK" if any(unexpected(s) for s in statuses) else "FAIL")
+
+def judged_own(ok, *statuses):
+    """For the uploader's own follow-up requests: a 401 or 403 means the session or the
+    account's access changed, not that the privacy check failed. Reported as CHECK."""
+    return "PASS" if ok else ("CHECK" if any(unexpected(s) or s in (401, 403) for s in statuses) else "FAIL")
+
+# The answer Supabase Storage gives for an expired signed URL: an InvalidJWT error whose
+# message says the token expired (jose: '"exp" claim timestamp check failed';
+# jsonwebtoken: 'jwt expired').
+EXPIRED_MESSAGE = re.compile(r'"exp" claim timestamp check failed|\bjwt expired\b|token (has )?expired', re.I)
+
+def expiry_outcome(status, body):
+    """PROD-06: PASS only for a refusal that clearly says the signed URL expired.
+    A 200 is a FAIL. Any other answer (another 4xx such as not found or a bad
+    signature, a 408, a 429, a 5xx, no answer) is a CHECK."""
+    if status == 200:
+        return "FAIL", "the signed URL still works"
+    text = body.decode(errors="replace") if isinstance(body, bytes) else str(body or "")
+    try:  # Supabase answers with JSON: read its fields, not the escaped text
+        j = json.loads(text)
+        if isinstance(j, dict):
+            text = " / ".join(str(v) for v in j.values())
+    except ValueError:
+        pass
+    if refused(status) and EXPIRED_MESSAGE.search(text):
+        return "PASS", "refused as expired"
+    return "CHECK", "not clearly an expiry error"
 
 def is_local(host):
     return host in LOCAL_HOSTS
@@ -165,16 +200,25 @@ def sign_out():
     if api is None:
         return
     w = begin_write("sign out", api.account)
-    s, _ = api.call("POST", "/api/v1/auth/logout/", fatal=False)
+    try:
+        s, _ = api.call("POST", "/api/v1/auth/logout/", fatal=False)
+    except KeyboardInterrupt:
+        w["result"] = "sign-out interrupted: the session may stay valid until it expires (Django default: two weeks)"
+        print("Sign-out interrupted.", file=sys.stderr)
+        return
     if s is None:
         w["result"] = "no answer: the session may stay valid until it expires (Django default: two weeks)"
     else:
         end_write(w, s, "session ended" if s in (200, 204) else "not confirmed: the session may stay valid until it expires")
 
+FINISHING = False
+
 def finish(code=None, skipped_reason="not reached"):
     """Sign out, list every expected case that was not reached as NOT TESTED,
     print the results and the writes, and exit:
     1 if any FAIL or CHECK; else 2 if stopped or a required case is NOT TESTED; else 0."""
+    global FINISHING
+    FINISHING = True
     sign_out()
     skip(EXPECTED.get(PHASE, []), skipped_reason)
     made = [w for w in WRITES if w["operation"] != "sign out"]
@@ -196,6 +240,18 @@ def stop(message, reason=None):
     STOPPED = message
     print(f"\nSTOPPED: {message}", file=sys.stderr)
     finish(2, reason or "not run: the run stopped before this check (see \"stopped\")")
+
+def interrupted(exc):
+    """Ctrl-C or an unexpected error: show the original error, then sign out (if signed in),
+    list the write attempts so far and the cases not reached, and exit with 2.
+    A write that was in progress stays listed as "not known whether this was written"."""
+    if isinstance(exc, KeyboardInterrupt):
+        what = "interrupted (Ctrl-C)"
+        print(f"\n{what}", file=sys.stderr)
+    else:
+        what = f"unexpected error: {type(exc).__name__}: {redact(exc)}"
+        print("\n" + redact(traceback.format_exc()).rstrip(), file=sys.stderr)  # the original error, tokens redacted
+    stop(what, f"not run: the run was {'interrupted' if isinstance(exc, KeyboardInterrupt) else 'stopped by an unexpected error'} before this check")
 
 # ---------------------------------------------------------------- HTTP
 
@@ -287,6 +343,8 @@ def upload(api, conv, name, content, ctype):
     s, b = api.call("POST", f"/api/v1/conversations/{conv}/attachments/", files=[(name, content, ctype)])
     if s == 201 and isinstance(b, dict):
         end_write(w, s, f"saved: preview {b.get('id')} and its file")
+    elif s in NOT_A_REFUSAL:
+        end_write(w, s, "timeout or rate limit: it is not known whether this was saved")
     elif refused(s):
         end_write(w, s, "refused: nothing saved")
     elif s == 503:
@@ -324,7 +382,10 @@ def ask(prompt):
             return tty.readline().strip()
     except OSError:
         if os.name == "nt" and sys.stdin.isatty():
-            return input(prompt).strip()
+            try:
+                return input(prompt).strip()
+            except EOFError:  # Ctrl-Z, or end of input: not confirmed
+                return ""
         return ""
 
 def confirm(title, lines, answer, what):
@@ -403,8 +464,8 @@ def run_expiry():
         if parts:
             SECRETS.append(parts[3])
         s, ct, body = fetch(item["url"])
-        outcome = "PASS" if refused(s) else ("FAIL" if s == 200 else "CHECK")
-        rec(case, outcome, f"{item['file_name']}: signed URL after {int(age // 60)} min -> HTTP {s} {reason(body) if s != 200 else ''}")
+        outcome, why = expiry_outcome(s, body)
+        rec(case, outcome, f"{item['file_name']}: signed URL after {int(age // 60)} min -> HTTP {s} {reason(body) if s != 200 else ''} ({why})")
     print("\nYou can now delete", URLS_FILE)
     finish()
 
@@ -469,10 +530,10 @@ def run_uploads(api, a, before, host, account_line, product_line, exporter_line)
 
     sa, after = message_snapshot(api, a.conversation)
     no_trace = sa == 200 and len(after) == len(before) and not any(n in json.dumps(after) for n in TEST_NAMES)
-    rec("PROD-03 (API, uploader)", judged(no_trace, sa),
+    rec("PROD-03 (API, uploader)", judged_own(no_trace, sa),
         f"conversation {a.conversation}: messages {len(before)} -> {len(after)} (HTTP {sa}); file names in messages: {any(n in json.dumps(after) for n in TEST_NAMES)}")
     st, _ = api.call("GET", f"/api/v1/conversations/{a.conversation}/attachments/")
-    rec("PROD-03 (no read endpoint)", judged(st == 405, st), f"GET attachments -> {st}")
+    rec("PROD-03 (no read endpoint)", judged_own(st == 405, st), f"GET attachments -> {st}")
 
     for case, b, original, ctype in (("PROD-01 (open signed URL, PDF)", b1, PDF, "application/pdf"),
                                      ("PROD-01 (open signed URL, PNG)", b2, PNG, "image/png")):
@@ -587,5 +648,15 @@ def main():
     guard_conversation(a.conversation, before, a.allow_busy_conversation)
     run_uploads(api, a, before, host, account_line, product_line, exporter_line)
 
+def run():
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException as exc:  # Ctrl-C, or an error this script did not expect
+        if FINISHING:
+            raise  # the failure happened while finishing: do not start over; Python shows it
+        interrupted(exc)
+
 if __name__ == "__main__":
-    main()
+    run()

@@ -180,6 +180,13 @@ What the script writes in production:
   created before an upload was declined, or a first upload that was saved
   before the second one failed. A write whose answer never arrived is
   listed as "not known whether this was written".
+- **Ctrl-C or an unexpected error** stops the run the same way: the
+  original error is shown first, then the script signs out (if it had
+  signed in), and lists the write attempts so far and the cases not
+  reached, and exits with 2. A write that was in progress at that moment
+  is listed as "not known whether this was written". If Ctrl-C comes during
+  sign-in itself, the script never received the session cookie and cannot
+  sign out: that session expires on its own.
 
 - [ ] Optional, for the public-key checks of PROD-02 and PROD-04: set the
   environment variable `PROD82_PUBLISHABLE_KEY` to the project's publishable
@@ -225,8 +232,11 @@ How to read the outcomes:
 
 - **PASS**: the case was run and the evidence matched.
 - **FAIL**: the case was run and the evidence did not match.
-- **CHECK**: an unexpected answer, such as a 5xx or a network error. It is
-  not counted as a pass.
+- **CHECK**: an unexpected answer, such as a 5xx, a 408 (timeout), a 429
+  (rate limit) or a network error. Also a 401 or 403 on the uploader's own
+  follow-up requests (the session or access changed, which is not a privacy
+  failure), and for PROD-06 any refusal that does not clearly say the link
+  expired. It is not counted as a pass.
 - **NOT TESTED**: the case was not run. The reason is given, for example
   that the run stopped, the write was not confirmed, the uploads failed, or
   the optional publishable key was not set.
@@ -282,8 +292,8 @@ one. They do not replace using the dedicated test accounts from step 2.
 | PROD-01 | 201 for both uploads with exactly `id, conversation_id, file_name, file_type, file_size, created_at, url`; the signed URL returns the identical bytes with the right type |
 | PROD-02 | The table exists, with RLS on, no policies and no `anon`/`authenticated` grants (step 5). With the publishable key: the Data API returns an error or no rows |
 | PROD-03 | No new message and no file names for either participant; `GET …/attachments/` returns 405; the deployed chat page behaves as in report section 6 |
-| PROD-04 | The public URL, the URL without a token and the plain object path are refused (4xx). With the publishable key: listing and downloading are refused or empty |
-| PROD-05 | Another file's token, and a changed token, are refused (4xx) |
-| PROD-06 | The signed URL is refused after more than 61 minutes (4xx) |
+| PROD-04 | The public URL, the URL without a token and the plain object path are refused (4xx other than 408 or 429). With the publishable key: listing and downloading are refused or empty |
+| PROD-05 | Another file's token, and a changed token, are refused (4xx other than 408 or 429) |
+| PROD-06 | The signed URL is refused after more than 61 minutes, with an error that says it expired (Supabase: `InvalidJWT`, `"exp" claim timestamp check failed`). Any other refusal is CHECK |
 | PROD-07 | Bucket private; limit at least 5,242,880 bytes; the 3 MIME types (step 5) |
 | PROD-08 | 500 (bucket missing) or 503 (table missing); messages unchanged |

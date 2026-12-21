@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { productsData } from '../data/productsData.js'
-import { getProducts } from '../services/productService.js'
+import { compareProducts, getProducts } from '../services/productService.js'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import ProductDetails from './ProductDetails.jsx'
@@ -24,6 +24,10 @@ function Products({
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [selectedProduct, setSelectedProduct] = useState(null)
   const [comparedProducts, setComparedProducts] = useState([])
+  const [comparisonProducts, setComparisonProducts] = useState([])
+  const [comparisonError, setComparisonError] = useState('')
+  const [isComparing, setIsComparing] = useState(false)
+  const comparisonPending = useRef(false)
   const [showComparison, setShowComparison] = useState(false)
   const [showAddProductForm, setShowAddProductForm] = useState(false)
   const [productAddedNotice, setProductAddedNotice] = useState('')
@@ -121,6 +125,8 @@ function Products({
   }
 
   function toggleProductComparison(product) {
+    if (comparisonPending.current) return
+    setComparisonError('')
     setComparedProducts((currentProducts) => (
       currentProducts.some((item) => item.id === product.id)
         ? currentProducts.filter((item) => item.id !== product.id)
@@ -130,9 +136,27 @@ function Products({
 
   function removeComparedProduct(productId) {
     setComparedProducts((currentProducts) => currentProducts.filter((item) => item.id !== productId))
+    setComparisonProducts((currentProducts) => currentProducts.filter((item) => item.id !== productId))
 
     if (comparedProducts.length <= 2) {
       setShowComparison(false)
+    }
+  }
+
+  async function submitComparison() {
+    if (comparisonPending.current || comparedProducts.length < 2) return
+    comparisonPending.current = true
+    setIsComparing(true)
+    setComparisonError('')
+    try {
+      const products = await compareProducts(comparedProducts.map((product) => product.id))
+      setComparisonProducts(products)
+      setShowComparison(true)
+    } catch (error) {
+      setComparisonError(error.message)
+    } finally {
+      comparisonPending.current = false
+      setIsComparing(false)
     }
   }
 
@@ -634,7 +658,7 @@ function Products({
         }
       `}</style>
 
-      {isImporter && showComparison && comparedProducts.length >= 2 ? (
+      {isImporter && showComparison && comparisonProducts.length >= 2 ? (
         <>
           <div className="products-page__comparison-heading">
             <Button
@@ -661,7 +685,7 @@ function Products({
                 <thead>
                   <tr>
                     <th scope="col">Product details</th>
-                    {comparedProducts.map((product, index) => (
+                    {comparisonProducts.map((product, index) => (
                       <th scope="col" key={product.id}>
                         <div className="products-page__comparison-product">
                           <span>Product {index + 1}</span>
@@ -682,9 +706,9 @@ function Products({
                 <tbody>
                   <tr>
                     <th scope="row">Image</th>
-                    {comparedProducts.map((product) => (
+                    {comparisonProducts.map((product) => (
                       <td key={product.id}>
-                        <img
+                        <ProductImage
                           className="products-page__comparison-image"
                           src={product.image}
                           alt={product.name}
@@ -694,19 +718,19 @@ function Products({
                   </tr>
                   <tr>
                     <th scope="row">Product name</th>
-                    {comparedProducts.map((product) => (
+                    {comparisonProducts.map((product) => (
                       <td key={product.id}>{product.name}</td>
                     ))}
                   </tr>
                   <tr>
                     <th scope="row">Category</th>
-                    {comparedProducts.map((product) => (
+                    {comparisonProducts.map((product) => (
                       <td key={product.id}>{product.category}</td>
                     ))}
                   </tr>
                   <tr>
                     <th scope="row">Price</th>
-                    {comparedProducts.map((product) => {
+                    {comparisonProducts.map((product) => {
                       const formattedPrice = new Intl.NumberFormat('en-US', {
                         style: 'currency',
                         currency: product.currency,
@@ -721,7 +745,7 @@ function Products({
                   </tr>
                   <tr>
                     <th scope="row">Available quantity</th>
-                    {comparedProducts.map((product) => (
+                    {comparisonProducts.map((product) => (
                       <td key={product.id}>
                         {product.availableQuantity.toLocaleString('en-US')}
                         {product.measurementUnit ? ` ${product.measurementUnit}` : ''}
@@ -730,7 +754,7 @@ function Products({
                   </tr>
                   <tr>
                     <th scope="row">Availability</th>
-                    {comparedProducts.map((product) => (
+                    {comparisonProducts.map((product) => (
                       <td className="products-page__comparison-status" key={product.id}>
                         {product.availability || 'Not specified'}
                       </td>
@@ -738,14 +762,8 @@ function Products({
                   </tr>
                   <tr>
                     <th scope="row">Exporter</th>
-                    {comparedProducts.map((product) => (
-                      <td key={product.id}>{product.exporterName}</td>
-                    ))}
-                  </tr>
-                  <tr>
-                    <th scope="row">Exporter country</th>
-                    {comparedProducts.map((product) => (
-                      <td key={product.id}>{product.exporterCountry}</td>
+                    {comparisonProducts.map((product) => (
+                      <td key={product.id}>{product.exporterName || 'Not specified'}</td>
                     ))}
                   </tr>
                 </tbody>
@@ -787,13 +805,20 @@ function Products({
                   variant="outline"
                   className="products-page__compare-button"
                   disabled={comparedProducts.length < 2}
-                  onClick={() => setShowComparison(true)}
+                  loading={isComparing}
+                  onClick={submitComparison}
                 >
-                  Compare <span>({comparedProducts.length})</span>
+                  {isComparing ? 'Comparing...' : <>Compare <span>({comparedProducts.length})</span></>}
                 </Button>
               )}
             </div>
           </header>
+
+          {comparisonError && (
+            <div className="products-page__load-error">
+              <Alert variant="error">{comparisonError}</Alert>
+            </div>
+          )}
 
           {productAddedNotice && (
             <p className="products-page__added-notice" role="status">
@@ -911,6 +936,7 @@ function Products({
                         <input
                           type="checkbox"
                           checked={isSelectedForComparison}
+                          disabled={isComparing}
                           aria-label={`Select ${product.name} for comparison`}
                           onChange={() => toggleProductComparison(product)}
                         />

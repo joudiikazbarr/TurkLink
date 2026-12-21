@@ -16,10 +16,34 @@ This task is documentation only. It does not implement authentication, change th
 
 | Data field | Purpose | Evidence in current frontend |
 |---|---|---|
-| Full Name | Identifies the person registering. | Present in the Sign Up form; required. |
+| Full Name | Identifies the person registering. | Present in the Sign Up form; required; at most 100 characters after surrounding spaces are removed. |
+| Company Name | The Exporter's company. | Shown in the Sign Up form only when Exporter is selected; required for Exporters; at most 150 characters after surrounding spaces are removed. Not shown or sent for Importers. |
 | Email Address | User's email address. | Present in both forms; `type="email"` and required. |
 | Password | Password supplied by the user during registration. | Present in both forms; `type="password"` and required. |
 | Account Role | Identifies the account as Importer or Exporter. | The UI offers both choices; the selected role is held in React state. |
+
+### 2.1.1 Exporter registration (implemented)
+
+The Sign Up form sends `POST /api/v1/auth/register/` (see API_CONTRACTS.md
+3.1) with `full_name`, `email`, `password` and `role`, and, for Exporters
+only, `company_name`. Full Name and Company Name are trimmed before they
+are checked and sent.
+
+- Before sending, the form checks that Full Name is present and at most
+  100 characters, and that an Exporter's Company Name is present and at
+  most 150 characters. A failed check is shown under the field and
+  nothing is sent.
+- The backend checks the same rules. Its errors for `full_name` and
+  `company_name` are shown under those fields. Any other error, such as
+  "An account with this email already exists.", is shown in the form's
+  error message, also when field errors are shown at the same time.
+- For an Exporter, the backend saves the user, a linked profile and a
+  linked company with the Company Name, in one transaction. For an
+  Importer, it saves only the user.
+- After a successful registration, the form shows "Account created
+  successfully. Sign in to continue.", clears Full Name, Company Name
+  and Password, keeps the Email Address filled in for signing in, and
+  switches to Login.
 
 ### 2.2 Sign-in data
 
@@ -54,10 +78,10 @@ These are parent-story acceptance criteria. The reviewed frontend code does not 
 Based on `src/App.jsx`:
 
 - The application switches between Login and Sign Up screens.
-- Sign Up collects Full Name, Email Address, Password, and an Importer/Exporter selection.
+- Sign Up collects Full Name, Email Address, Password, and an Importer/Exporter selection, and Company Name when Exporter is selected.
 - The form inputs are marked as required.
-- On Sign Up, the current code stores the submitted name in browser `localStorage`, using a key derived from the email address.
-- After registration, the UI displays “Account created. Sign in to continue.” and switches to Login.
+- On Sign Up, the form sends the registration to the backend (see section 2.1.1).
+- After registration, the UI displays “Account created successfully. Sign in to continue.” and switches to Login.
 - On Login, the current code reads the saved name from `localStorage` (or derives a display name from the email if no saved name exists) and opens the dashboard.
 - The current code does not compare the entered password with a stored password or authenticate against a backend.
 - The selected account role is not persisted by the reviewed submit handler. The role state starts as `Importer`.
@@ -73,10 +97,10 @@ Based on `src/App.jsx`:
 1. The user opens the TurkLink authentication page.
 2. The user selects **Sign Up**.
 3. The user enters Full Name, Email Address, and Password.
-4. The user selects **Importer** or **Exporter**.
+4. The user selects **Importer** or **Exporter**. If **Exporter** is selected, the user also enters Company Name.
 5. The user submits the form.
-6. The current frontend stores the submitted name in browser `localStorage`.
-7. The UI displays a registration confirmation message and returns to the Login view.
+6. The frontend checks the fields and sends the registration to the backend, which creates the account (and, for an Exporter, the profile and company).
+7. The UI displays a registration confirmation message and returns to the Login view. If the backend refuses the registration, the errors are shown and the form stays on Sign Up.
 
 ### 5.2 Login flow — current frontend
 

@@ -4,13 +4,67 @@ import Card from './ui/Card.jsx'
 import Icon from './Icon.jsx'
 import {
   ALLOWED_ATTACHMENTS_TEXT,
+  ATTACHMENT_PREVIEW_NOTE,
   DOCUMENT_ACCEPT,
   IMAGE_ACCEPT,
   formatAttachmentSize,
+  getAttachmentUrl,
+  saveAttachmentPreview,
+  updateAttachment,
   validateAttachment,
 } from './chatAttachments.js'
+import {
+  getConversationMessages,
+  sendConversationMessage,
+  uploadAttachmentPreview,
+} from '../services/conversationService.js'
+import {
+  MESSAGE_MAX_LENGTH,
+  formatMessageTime,
+  getConversationViewState,
+  getMessageDateTime,
+  getMessageDraftError,
+  getMessageLength,
+  mapConversationMessage,
+  mapConversationMessages,
+  mergeConversationMessages,
+  normalizeConversationId,
+  trimMessageText,
+  tryStartConversationRefresh,
+  finishConversationRefresh,
+} from './conversationViewState.js'
 
-function AttachmentPreview({ attachment, onRemove }) {
+function AttachmentPreviewStatus({ attachment }) {
+  if (attachment.status === 'saving') {
+    return <span role="status">Saving preview privately...</span>
+  }
+  if (attachment.status === 'failed') {
+    return (
+      <span className="conversation-page__attachment-failed" role="alert">
+        Not saved: {attachment.error}
+      </span>
+    )
+  }
+  if (attachment.status === 'saved') {
+    const savedUrl = getAttachmentUrl(attachment.preview?.url)
+    return (
+      <span role="status">
+        Saved privately (not sent)
+        {savedUrl && (
+          <>
+            {' '}&middot;{' '}
+            <a href={savedUrl} target="_blank" rel="noopener noreferrer">Open saved copy</a>
+          </>
+        )}
+      </span>
+    )
+  }
+  return null
+}
+
+// Attachments are preview-only (JN-81): they are shown in the composer only and
+// are never added to the conversation message history.
+export function AttachmentPreview({ attachment, onRemove }) {
   const { file, kind, previewUrl } = attachment
 
   return (
@@ -23,11 +77,13 @@ function AttachmentPreview({ attachment, onRemove }) {
       <span className="conversation-page__attachment-details">
         <strong title={file.name}>{file.name}</strong>
         <span>{file.name.split('.').pop().toUpperCase()} &middot; {formatAttachmentSize(file.size)}</span>
+        <AttachmentPreviewStatus attachment={attachment} />
       </span>
       <button
         type="button"
         className="conversation-page__attachment-remove"
         aria-label={`Remove ${file.name}`}
+        disabled={attachment.status === 'saving'}
         onClick={() => onRemove(attachment.id)}
       >
         <Icon name="close" size={16} />
@@ -40,6 +96,8 @@ function Conversation({
   exporter,
   importerName = 'Demo Importer',
   productName,
+  conversationId,
+  currentRole = 'importer',
   onBack,
 }) {
   const [attachments, setAttachments] = useState([])
@@ -53,14 +111,57 @@ function Conversation({
     typeof importerName === 'string' ? importerName.trim() : ''
   ) || 'Demo Importer'
   const threadRef = useRef(null)
+  const sendingMessage = useRef(false)
+  const refreshingMessages = useRef(false)
+  const locallySentMessages = useRef([])
+  const hasValidInitialConversationId = Boolean(normalizeConversationId(conversationId))
   const [messageDraft, setMessageDraft] = useState('')
-  const [messages, setMessages] = useState([
-    {
-      id: 0,
-      sender: 'receiver',
-      text: 'Hello! Thanks for reaching out. How can we help?',
-    },
-  ])
+  const [messages, setMessages] = useState([])
+  const [isLoadingMessages, setIsLoadingMessages] = useState(hasValidInitialConversationId)
+  const [messageLoadError, setMessageLoadError] = useState(
+    hasValidInitialConversationId
+      ? ''
+      : 'This conversation does not have a valid ID.',
+  )
+  const [sendError, setSendError] = useState('')
+  const [isSendingMessage, setIsSendingMessage] = useState(false)
+  const [isRefreshingMessages, setIsRefreshingMessages] = useState(false)
+  const [refreshError, setRefreshError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    const normalizedConversationId = normalizeConversationId(conversationId)
+
+    if (!normalizedConversationId) {
+      return () => {}
+    }
+
+    getConversationMessages(normalizedConversationId)
+      .then((loadedMessages) => {
+        if (cancelled) return
+        const merge = mergeConversationMessages(
+          mapConversationMessages(loadedMessages, currentRole),
+          locallySentMessages.current,
+        )
+        locallySentMessages.current = merge.remainingSent
+        setMessages(merge.messages)
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setMessageLoadError(
+          error instanceof Error
+            ? error.message
+            : 'Could not load conversation messages. Please try again.',
+        )
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingMessages(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [conversationId, currentRole])
 
   useEffect(() => {
     if (threadRef.current) {
@@ -88,13 +189,26 @@ function Conversation({
         const id = nextAttachmentId.current++
         const previewUrl = kind === 'image' ? URL.createObjectURL(file) : ''
         if (previewUrl) previewUrls.current.set(id, previewUrl)
-        accepted.push({ id, file, kind, previewUrl })
+        accepted.push({ id, file, kind, previewUrl, status: 'saving', preview: null, error: '' })
       }
     }
 
     setAttachments((current) => [...current, ...accepted])
     setAttachmentErrors(errors)
     event.target.value = ''
+
+    // One request per file and no message text: the response is a private
+    // preview, so it only updates this composer item, never `messages`.
+    const normalizedConversationId = normalizeConversationId(conversationId)
+    for (const attachment of accepted) {
+      saveAttachmentPreview(
+        uploadAttachmentPreview,
+        normalizedConversationId,
+        attachment.file,
+      ).then((patch) => {
+        setAttachments((current) => updateAttachment(current, attachment.id, patch))
+      })
+    }
   }
 
   function removeAttachment(id) {
@@ -106,18 +220,127 @@ function Conversation({
     setAttachments((current) => current.filter((item) => item.id !== id))
   }
 
-  function handleSubmit(event) {
-    event.preventDefault()
-    const text = messageDraft.trim()
+  async function handleRefreshMessages() {
+    if (sendingMessage.current || isLoadingMessages) return
 
-    if (!text) return
+    const normalizedConversationId = normalizeConversationId(conversationId)
+    if (!normalizedConversationId) {
+      setRefreshError('This conversation does not have a valid ID.')
+      return
+    }
+    if (!tryStartConversationRefresh(refreshingMessages)) return
 
-    setMessages((currentMessages) => [
-      ...currentMessages,
-      { id: currentMessages.length, sender: 'sender', text },
-    ])
-    setMessageDraft('')
+    refreshingMessages.current = true
+    setIsRefreshingMessages(true)
+    setRefreshError('')
+
+    try {
+      const loadedMessages = await getConversationMessages(normalizedConversationId)
+      const merge = mergeConversationMessages(
+        mapConversationMessages(loadedMessages, currentRole),
+        locallySentMessages.current,
+      )
+      locallySentMessages.current = merge.remainingSent
+      setMessages(merge.messages)
+      setMessageLoadError('')
+      setIsLoadingMessages(false)
+    } catch (error) {
+      setRefreshError(
+        error instanceof Error
+          ? error.message
+          : 'Could not refresh conversation messages. Please try again.',
+      )
+    } finally {
+      finishConversationRefresh(refreshingMessages)
+      setIsRefreshingMessages(false)
+    }
   }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (sendingMessage.current) return
+
+    const text = trimMessageText(messageDraft)
+    setSendError('')
+
+    const draftError = getMessageDraftError(messageDraft)
+    if (draftError) {
+      setSendError(draftError)
+      return
+    }
+
+    const normalizedConversationId = normalizeConversationId(conversationId)
+    if (!normalizedConversationId) {
+      setSendError('This conversation does not have a valid ID.')
+      return
+    }
+
+    sendingMessage.current = true
+    setIsSendingMessage(true)
+
+    try {
+      const createdMessage = await sendConversationMessage(
+        normalizedConversationId,
+        text,
+      )
+      const mappedMessage = mapConversationMessage(
+        {
+          ...createdMessage,
+          message_text: createdMessage?.message_text ?? text,
+          sender_role: createdMessage?.sender_role ?? currentRole,
+        },
+        currentRole,
+      )
+
+      setMessages((currentMessages) => {
+        if (mappedMessage.id !== undefined && mappedMessage.id !== null) {
+          const existingIndex = currentMessages.findIndex(
+            (message) => message.id === mappedMessage.id,
+          )
+          if (existingIndex >= 0) {
+            return currentMessages.map((message, index) => (
+              index === existingIndex ? mappedMessage : message
+            ))
+          }
+        }
+        return [...currentMessages, mappedMessage]
+      })
+      locallySentMessages.current = (() => {
+        const existingIndex = locallySentMessages.current.findIndex((message) => (
+          (mappedMessage.id !== undefined
+            && mappedMessage.id !== null
+            && message.id === mappedMessage.id)
+          || (message.text === mappedMessage.text
+            && message.senderRole === mappedMessage.senderRole)
+        ))
+        if (existingIndex >= 0) {
+          return locallySentMessages.current.map((message, index) => (
+            index === existingIndex ? mappedMessage : message
+          ))
+        }
+        return [...locallySentMessages.current, mappedMessage]
+      })()
+      setMessageDraft('')
+    } catch (error) {
+      setSendError(
+        error instanceof Error
+          ? error.message
+          : 'The message could not be sent. Please try again.',
+      )
+    } finally {
+      sendingMessage.current = false
+      setIsSendingMessage(false)
+    }
+  }
+
+  const draftLength = getMessageLength(messageDraft)
+  const isDraftTooLong = draftLength > MESSAGE_MAX_LENGTH
+
+  const conversationViewState = getConversationViewState({
+    isLoading: isLoadingMessages,
+    errorMessage: messageLoadError,
+    messages,
+  })
 
   return (
     <section className="conversation-page" aria-labelledby="conversation-title">
@@ -216,16 +439,6 @@ function Conversation({
           color: #667085;
           font-size: 11px;
         }
-        .conversation-page__demo-note {
-          margin: 0;
-          padding: 12px 14px;
-          border: 1px solid #f3d9de;
-          border-radius: 8px;
-          background: #fff8f9;
-          color: #7f2634;
-          font-size: 12px;
-          line-height: 1.5;
-        }
         .conversation-page__thread {
           display: flex;
           min-height: 240px;
@@ -234,6 +447,15 @@ function Conversation({
           gap: 10px;
           overflow-y: auto;
           overscroll-behavior: contain;
+        }
+        .conversation-page__refresh {
+          display: flex;
+          justify-content: flex-end;
+        }
+        .conversation-page__refresh-error {
+          margin: 0;
+          color: #b42318;
+          font-size: 12px;
         }
         .conversation-page__empty {
           display: grid;
@@ -257,6 +479,22 @@ function Conversation({
           margin-bottom: 4px;
           font-size: 10px;
           font-weight: 700;
+        }
+        .conversation-page__message-count {
+          margin: 0;
+          color: #667085;
+          font-size: 11px;
+          text-align: right;
+        }
+        .conversation-page__message-count--over {
+          color: #b42318;
+          font-weight: 700;
+        }
+        .conversation-page__message-time {
+          display: block;
+          margin-top: 4px;
+          font-size: 9px;
+          opacity: .75;
         }
         .conversation-page__message--sender {
           align-self: flex-end;
@@ -324,7 +562,9 @@ function Conversation({
           font-size: 12px;
           line-height: 1.5;
         }
-        .conversation-page__attachment-errors { color: #a51d35; }
+        .conversation-page__attachment-errors,
+        .conversation-page__attachment-failed { color: #a51d35; }
+        .conversation-page__attachment-details a { color: #a51d35; }
         .conversation-page__attachments {
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
@@ -386,6 +626,7 @@ function Conversation({
         }
         .conversation-page__attachment-remove:hover { background: #fff1f3; color: #a51d35; }
         .conversation-page__attachment-remove:focus-visible { outline: 2px solid #c6283d; }
+        .conversation-page__attachment-remove:disabled { cursor: not-allowed; opacity: .5; }
         @media (max-width: 600px) {
           .conversation-page { padding: 20px 14px; }
           .conversation-page__heading,
@@ -457,9 +698,27 @@ function Conversation({
           </div>
         </Card>
 
-        <p className="conversation-page__demo-note" role="status">
-          Demo only: sample and sent messages stay local; nothing is delivered or saved.
-        </p>
+        <div className="conversation-page__refresh">
+          <Button
+            type="button"
+            variant="outline"
+            size="small"
+            onClick={handleRefreshMessages}
+            disabled={isRefreshingMessages || isSendingMessage || isLoadingMessages}
+          >
+            {isRefreshingMessages ? 'Refreshing...' : 'Refresh Messages'}
+          </Button>
+        </div>
+        {isRefreshingMessages && (
+          <p role="status" className="conversation-page__refresh-error">
+            Refreshing messages...
+          </p>
+        )}
+        {refreshError && (
+          <p role="alert" className="conversation-page__refresh-error">
+            {refreshError}
+          </p>
+        )}
 
         <Card
           as="section"
@@ -470,22 +729,42 @@ function Conversation({
           ref={threadRef}
           tabIndex={0}
         >
-          {messages.length === 0 ? (
+          {conversationViewState === 'loading' ? (
+            <p className="conversation-page__empty" role="status">
+              Loading messages...
+            </p>
+          ) : conversationViewState === 'error' ? (
+            <p className="conversation-page__empty" role="alert">
+              {messageLoadError}
+            </p>
+          ) : conversationViewState === 'empty' ? (
             <p className="conversation-page__empty">
               Start the conversation with {companyName}.
             </p>
           ) : (
-            messages.map((message) => (
-              <div
-                className={`conversation-page__message conversation-page__message--${message.sender}`}
-                key={message.id}
-              >
-                <span className="conversation-page__message-author">
-                  {message.sender === 'receiver' ? companyName : currentImporter}
-                </span>
-                {message.text}
-              </div>
-            ))
+            messages.map((message) => {
+              const displayTime = formatMessageTime(message.sentAt)
+              return (
+                <div
+                  className={`conversation-page__message conversation-page__message--${message.sender}`}
+                  key={message.id}
+                >
+                  <span className="conversation-page__message-author">
+                    {message.senderName
+                      || (message.sender === 'receiver' ? companyName : currentImporter)}
+                  </span>
+                  {message.text}
+                  {displayTime && (
+                    <time
+                      className="conversation-page__message-time"
+                      dateTime={getMessageDateTime(message.sentAt)}
+                    >
+                      {displayTime}
+                    </time>
+                  )}
+                </div>
+              )
+            })
           )}
         </Card>
 
@@ -495,7 +774,7 @@ function Conversation({
           padding="none"
           onSubmit={handleSubmit}
         >
-          <label htmlFor="conversation-message">Write a demo message</label>
+          <label htmlFor="conversation-message">Write a message</label>
           <div className="conversation-page__attachment-actions">
             <Button variant="outline" size="small" onClick={() => fileInputRef.current.click()}>
               <Icon name="paperclip" size={16} /> Attach files
@@ -508,7 +787,7 @@ function Conversation({
           </div>
           <p className="conversation-page__attachment-note">
             {ALLOWED_ATTACHMENTS_TEXT}{' '}
-            Attachments are previews only and will not be sent or saved.
+            {ATTACHMENT_PREVIEW_NOTE}
           </p>
           {attachmentErrors.length > 0 && (
             <div className="conversation-page__attachment-errors" role="alert">
@@ -530,18 +809,36 @@ function Conversation({
             <textarea
               id="conversation-message"
               value={messageDraft}
-              onChange={(event) => setMessageDraft(event.target.value)}
+              onChange={(event) => {
+                setMessageDraft(event.target.value)
+                if (sendError) setSendError('')
+              }}
               placeholder="Type a message..."
               rows={2}
+              disabled={isSendingMessage}
+              aria-describedby="conversation-message-count"
+              aria-invalid={isDraftTooLong || undefined}
             />
             <Button
               type="submit"
               variant="primary"
-              disabled={!messageDraft.trim()}
+              disabled={draftLength === 0 || isDraftTooLong || isSendingMessage}
             >
-              Send
+              {isSendingMessage ? 'Sending...' : 'Send'}
             </Button>
           </div>
+          <p
+            id="conversation-message-count"
+            className={`conversation-page__message-count${isDraftTooLong ? ' conversation-page__message-count--over' : ''}`}
+          >
+            {draftLength} / {MESSAGE_MAX_LENGTH} characters
+            {isDraftTooLong && ` (${draftLength - MESSAGE_MAX_LENGTH} over the limit)`}
+          </p>
+          {sendError && (
+            <p className="conversation-page__attachment-errors" role="alert">
+              {sendError}
+            </p>
+          )}
         </Card>
       </div>
     </section>

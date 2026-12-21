@@ -10,12 +10,13 @@ export class ProductApiError extends Error {
   }
 }
 
-async function productRequest(path) {
+async function productRequest(path, options = {}) {
   let response
 
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      headers: { Accept: 'application/json' },
+      ...options,
+      headers: { Accept: 'application/json', ...options.headers },
       credentials: 'include',
     })
   } catch {
@@ -54,6 +55,43 @@ export function getProducts(filters = {}) {
 
 export function getProductDetails(productId) {
   return productRequest(`/${encodeURIComponent(productId)}/`)
+}
+
+export async function compareProducts(productIds) {
+  const headers = { 'Content-Type': 'application/json' }
+  const csrfToken = getCsrfToken()
+  if (csrfToken) headers['X-CSRFToken'] = csrfToken
+
+  let products
+  try {
+    products = await productRequest('/compare/', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ product_ids: productIds }),
+    })
+  } catch (error) {
+    if (!(error instanceof ProductApiError)) throw error
+
+    let message = 'Comparison could not be completed. Please try again.'
+    if (error.status === 400) {
+      message = 'Invalid selection. Please select at least two different available products and try again.'
+    } else if (error.status === 401 || error.status === 403) {
+      message = 'You must be signed in as an Importer to compare products. Please check your account and try again.'
+    } else if (error.status === 404) {
+      message = 'One or more selected products are unavailable or could not be found. Please update your selection and try again.'
+    }
+    throw new ProductApiError(message, error.status)
+  }
+
+  const selectedIds = new Set(productIds)
+  if (!Array.isArray(products)
+    || products.length !== selectedIds.size
+    || new Set(products.map((product) => product?.id)).size !== selectedIds.size
+    || products.some((product) => !selectedIds.has(product?.id))) {
+    throw new ProductApiError('Comparison could not be completed. Please try again.', 0)
+  }
+
+  return products
 }
 
 export async function createProduct(productData) {

@@ -30,6 +30,9 @@ function getRoleLabel(role) {
   return role?.toLowerCase() === 'exporter' ? 'Exporter' : 'Importer'
 }
 
+const FULL_NAME_MAX_LENGTH = 100
+const COMPANY_NAME_MAX_LENGTH = 150
+
 function App() {
   const [mode, setMode] = useState('login')
   const [role, setRole] = useState('Importer')
@@ -38,6 +41,8 @@ function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
+  const [companyName, setCompanyName] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [userName, setUserName] = useState('')
   const [registrationMessage, setRegistrationMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -47,6 +52,27 @@ function App() {
   const [logoutError, setLogoutError] = useState('')
 
   const isLogin = mode === 'login'
+  const isExporterSignup = !isLogin && role === 'Exporter'
+
+  function validateRegistration(trimmedFullName, trimmedCompanyName) {
+    const errors = {}
+
+    if (!trimmedFullName) {
+      errors.fullName = 'Full name is required.'
+    } else if (trimmedFullName.length > FULL_NAME_MAX_LENGTH) {
+      errors.fullName = `Full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer.`
+    }
+
+    if (isExporterSignup) {
+      if (!trimmedCompanyName) {
+        errors.companyName = 'Company name is required for exporters.'
+      } else if (trimmedCompanyName.length > COMPANY_NAME_MAX_LENGTH) {
+        errors.companyName = `Company name must be ${COMPANY_NAME_MAX_LENGTH} characters or fewer.`
+      }
+    }
+
+    return errors
+  }
 
   function showDashboard(user) {
     setUserName(getDisplayName(user))
@@ -81,9 +107,24 @@ function App() {
 
     setErrorMessage('')
     setRegistrationMessage('')
-    setIsSubmitting(true)
 
     const submittedEmail = email.trim()
+    const submittedFullName = fullName.trim()
+    const submittedCompanyName = companyName.trim()
+
+    if (!isLogin) {
+      const errors = validateRegistration(
+        submittedFullName,
+        submittedCompanyName
+      )
+      setFieldErrors(errors)
+
+      if (Object.keys(errors).length > 0) return
+    } else {
+      setFieldErrors({})
+    }
+
+    setIsSubmitting(true)
 
     try {
       if (isLogin) {
@@ -98,7 +139,8 @@ function App() {
         showDashboard({ email: submittedEmail, role, ...response })
       } else {
         await register({
-          fullName: fullName.trim(),
+          fullName: submittedFullName,
+          companyName: submittedCompanyName,
           email: submittedEmail,
           password,
           role,
@@ -106,13 +148,27 @@ function App() {
 
         setPassword('')
         setFullName('')
+        setCompanyName('')
         setRegistrationMessage(
           'Account created successfully. Sign in to continue.'
         )
         setMode('login')
       }
     } catch (error) {
-      setErrorMessage(error.message || 'Something went wrong. Please try again.')
+      // Field errors are shown under their fields; any other error (such
+      // as a duplicate email) is shown as well, never hidden by them.
+      const backendFieldErrors = error.fieldErrors || {}
+      const hasFieldErrors = Object.keys(backendFieldErrors).length > 0
+      const generalMessage = hasFieldErrors
+        ? error.generalMessage
+        : error.message
+
+      if (hasFieldErrors) setFieldErrors(backendFieldErrors)
+      if (generalMessage || !hasFieldErrors) {
+        setErrorMessage(
+          generalMessage || 'Something went wrong. Please try again.'
+        )
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -127,6 +183,8 @@ function App() {
     setEmail('')
     setPassword('')
     setFullName('')
+    setCompanyName('')
+    setFieldErrors({})
     setUserName('')
     setRegistrationMessage('')
     setErrorMessage('')
@@ -154,10 +212,19 @@ function App() {
     }
   }
 
+  function changeRole(nextRole) {
+    if (nextRole === role) return
+
+    setRole(nextRole)
+    setFieldErrors({})
+    setErrorMessage('')
+  }
+
   function switchMode(nextMode) {
     if (isSubmitting) return
 
     setMode(nextMode)
+    setFieldErrors({})
     setErrorMessage('')
     setRegistrationMessage('')
   }
@@ -284,6 +351,22 @@ function App() {
                 placeholder="Your full name"
                 value={fullName}
                 onChange={(event) => setFullName(event.target.value)}
+                maxLength={FULL_NAME_MAX_LENGTH}
+                error={fieldErrors.fullName}
+                required
+              />
+            )}
+
+            {isExporterSignup && (
+              <Input
+                id="company-name"
+                name="companyName"
+                label="Company Name"
+                placeholder="Your company name"
+                value={companyName}
+                onChange={(event) => setCompanyName(event.target.value)}
+                maxLength={COMPANY_NAME_MAX_LENGTH}
+                error={fieldErrors.companyName}
                 required
               />
             )}
@@ -325,7 +408,7 @@ function App() {
                   aria-checked={role === option}
                   className={role === option ? 'selected' : ''}
                   disabled={isSubmitting}
-                  onClick={() => setRole(option)}
+                  onClick={() => changeRole(option)}
                 >
                   {option}
                 </button>

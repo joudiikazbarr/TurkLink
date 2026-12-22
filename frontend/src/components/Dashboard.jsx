@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { loadWorkspace, savePage } from '../services/workspaceStorage.js'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
 import MyProducts from './MyProducts.jsx'
@@ -44,15 +45,25 @@ function getNavigationLabel(label, role) {
   return label
 }
 
+function getNavigationItems(role) {
+  return dashboardNavigationItems.filter((item) => (
+    role === 'Exporter'
+      ? item.label !== 'Products'
+      : item.label !== 'My Products'
+  ))
+}
+
+// The page open before a refresh, if this role can open it.
+function getInitialPage(storageOwner, role) {
+  const { page } = loadWorkspace(storageOwner)
+
+  return getNavigationItems(role).some((item) => item.label === page) ? page : 'Dashboard'
+}
+
 function Sidebar({ role, currentPage, onNavigate }) {
   const groups = ['WORKSPACE', 'ACCOUNT'].map((title) => ({
     title,
-    items: dashboardNavigationItems.filter((item) => (
-      item.group === title
-      && (role === 'Exporter'
-        ? item.label !== 'Products'
-        : item.label !== 'My Products')
-    )),
+    items: getNavigationItems(role).filter((item) => item.group === title),
   }))
 
   return (
@@ -482,11 +493,18 @@ function QuickActions({ role, onFindSuppliers, onCreate }) {
   )
 }
 
-function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError = '' }) {
+function Dashboard({
+  role,
+  userName,
+  onLogout,
+  isSigningOut = false,
+  logoutError = '',
+  storageOwner = '',
+}) {
   const [rfqOpen, setRfqOpen] = useState(false)
   const [selectedRfq, setSelectedRfq] = useState(null)
   const [greeting, setGreeting] = useState(getTimeGreeting)
-  const [currentPage, setCurrentPage] = useState('Dashboard')
+  const [currentPage, setCurrentPage] = useState(() => getInitialPage(storageOwner, role))
   const [globalSearch, setGlobalSearch] = useState('')
   const [searchScope, setSearchScope] = useState('all')
   const firstName = userName.trim().split(/\s+/)[0]
@@ -501,6 +519,10 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
 
     return () => window.clearInterval(greetingTimer)
   }, [])
+
+  useEffect(() => {
+    savePage(storageOwner, currentPage)
+  }, [storageOwner, currentPage])
 
   const searchTerm = globalSearch.trim().toLocaleLowerCase()
   const visibleSuppliers = dashboardDemoData.suppliers.filter((supplier) => (
@@ -561,6 +583,7 @@ function Dashboard({ role, userName, onLogout, isSigningOut = false, logoutError
               onSearchQueryChange={setGlobalSearch}
               searchScope={searchScope}
               onSearchScopeChange={setSearchScope}
+              storageOwner={storageOwner}
             />
           ) : currentPage === 'Find Suppliers' ? (
             <FindSuppliersPage

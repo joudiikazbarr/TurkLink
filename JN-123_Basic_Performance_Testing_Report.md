@@ -14,10 +14,12 @@ notes any page or operation that is clearly slow.
 
 -   **Retest date:** 22 December 2026
 -   **Version tested:** `main` at commit `75889a8`
--   **Previous run:** 20 December 2026, by observation only (no
-    measurements recorded). The version and environment of that run
-    were not recorded. Its one observation (Products took about 4
-    seconds) is kept in "Products Image-Link Finding" below.
+-   **Previous run:** 20 December 2026. Times were approximate, taken by
+    observation, and the version and environment of that run were not
+    recorded. It recorded two approximate times:
+    -   Products: approximately 4 seconds (see "Products Image-Link
+        Finding" below);
+    -   Product Details: approximately 1 second.
 -   **Where it ran:** locally, **not** on the deployed site.
     -   Frontend: the production build (`npm run build`), served with
         `vite preview` at `127.0.0.1:5173`.
@@ -44,7 +46,8 @@ notes any page or operation that is clearly slow.
     until the page content is shown **and** all of its requests to the
     server have finished.
 -   The server requests made during each operation, and how long each
-    took, were recorded.
+    took, were recorded **only for the last of the five runs**. The
+    page and operation times in the tables below cover all five runs.
 -   Pages that only show demo data or a placeholder make no server
     request. They are listed separately and are **not counted** as
     performance tests of the application.
@@ -52,6 +55,8 @@ notes any page or operation that is clearly slow.
 ## Test Results
 
 ### Main pages and operations (real application workflows)
+
+The "Server" times in this table are from the last of the five runs.
 
 | Page / Operation | Observed Result | Status |
 |---|---|---|
@@ -96,7 +101,8 @@ application.
     -   It makes one request per product, one after another
         (`products/serializers.py`, `get_image`).
     -   The more products with images, the longer the list takes.
--   **Local check:**
+-   **Local check:** measured directly against the backend with
+    Django's test client, not through the browser.
     -   Storage was replaced by a stand-in that waits an **assumed**
         20 ms per request.
     -   All 195 available products were given an image.
@@ -132,7 +138,8 @@ These items were **not** tested and are not counted as passed:
 -   **No major issue locally:**
     -   Every page and operation finished in under 0.5 seconds, except
         sign-in (median 0.85 seconds).
-    -   Every server request finished in under 0.35 seconds.
+    -   In the last run of each item, every server request finished in
+        under 0.35 seconds.
 -   **Not counted:** the four placeholder and demo pages.
 -   **One suspected bottleneck:** the product list creates image links
     one product at a time. A local check with an assumed delay matches

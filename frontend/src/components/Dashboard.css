@@ -764,3 +764,9 @@
   max-width: min(420px, calc(100vw - 48px));
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
 }
+
+/* MVP navigation: a few items, kept at the top of the sidebar. */
+.sidebar-nav, .sidebar-group { align-content:start; }
+@media (max-width:720px) {
+  .sidebar-nav button { flex:1 1 64px; }
+}

@@ -252,10 +252,10 @@ test('an open comparison is reopened after a refresh with fresh server data', as
 test('the current page survives a refresh for both roles', async () => {
   useBackend({ user: ALICE })
   await openApp()
-  await click(navButton('Find Suppliers'))
+  await click(navButton('Products'))
   await refresh()
-  assert.equal(currentPage(), 'Find Suppliers')
-  assert.match(document.querySelector('main h1').textContent, /Find Suppliers/)
+  assert.equal(currentPage(), 'Products')
+  assert.match(document.querySelector('main h1').textContent, /Explore products/)
 
   await click(navButton('Dashboard'))
   await refresh()
@@ -266,6 +266,36 @@ test('the current page survives a refresh for both roles', async () => {
   await click(navButton('Received Price Requests'))
   await refresh()
   assert.equal(currentPage(), 'Received Price Requests')
+})
+
+test('the dashboard shows only MVP features, with no demo content', async () => {
+  useBackend({ user: ALICE })
+  await openApp()
+  const text = document.body.textContent
+  for (const removed of ['Find Suppliers', 'Recent RFQs', 'Total RFQs', 'Create RFQ', 'Settings', 'My RFQs', 'Forgot password']) {
+    assert.equal(text.includes(removed), false, removed)
+  }
+  assert.equal(document.querySelector('[aria-label^="Notifications"]'), null)
+  assert.equal(document.querySelector('.message-badge, .topbar-count'), null)
+  assert.deepEqual(
+    [...document.querySelectorAll('nav[aria-label="Dashboard navigation"] button')].map((b) => b.getAttribute('aria-label')),
+    ['Dashboard', 'Products'],
+  )
+  await click(document.querySelector('button[aria-haspopup="menu"]'))
+  assert.deepEqual([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent), ['Log out'])
+  await click(document.querySelector('button[aria-haspopup="menu"]'))
+
+  // The feature link opens the real page.
+  await click([...document.querySelectorAll('.quick-action-card')].find((b) => b.textContent.includes('Products')))
+  assert.equal(currentPage(), 'Products')
+
+  await signOut()
+  await signIn(EXPORTER, 'Exporter')
+  assert.deepEqual(
+    [...document.querySelectorAll('nav[aria-label="Dashboard navigation"] button')].map((b) => b.getAttribute('aria-label')),
+    ['Dashboard', 'My Products', 'Received Price Requests'],
+  )
+  assert.equal(document.querySelector('input[aria-label="Search products or suppliers"]'), null)
 })
 
 test('a saved page the role cannot open falls back to the Dashboard', async () => {

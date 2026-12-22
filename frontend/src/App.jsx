@@ -13,6 +13,11 @@ import {
   logout,
   register,
 } from './services/authService.js'
+import {
+  claimWorkspace,
+  clearWorkspace,
+  getWorkspaceOwner,
+} from './services/workspaceStorage.js'
 
 function getNameFromEmail(email) {
   const emailName = email.trim().split('@')[0].split(/[._+-]/)[0]
@@ -44,6 +49,7 @@ function App() {
   const [companyName, setCompanyName] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [userName, setUserName] = useState('')
+  const [storageOwner, setStorageOwner] = useState('')
   const [registrationMessage, setRegistrationMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -75,6 +81,11 @@ function App() {
   }
 
   function showDashboard(user) {
+    // The saved page and comparison (sessionStorage) belong to one user:
+    // anything left by a different user is removed before it can be shown.
+    const owner = getWorkspaceOwner(user)
+    claimWorkspace(owner)
+    setStorageOwner(owner)
     setUserName(getDisplayName(user))
     setRole(getRoleLabel(user.role))
     setPage('dashboard')
@@ -82,13 +93,19 @@ function App() {
 
   // Restore a signed-in user after a refresh or in a new tab. The Django
   // session cookie is HttpOnly, so only the server can say whether it is
-  // still valid; nothing about the session is kept in browser storage.
+  // still valid; nothing about the session is kept in browser storage
+  // (sessionStorage keeps only the saved page and comparison selection).
   useEffect(() => {
     let cancelled = false
 
     getSession()
       .then((user) => {
-        if (!cancelled && user) showDashboard(user)
+        if (cancelled) return
+        if (user) {
+          showDashboard(user)
+        } else {
+          clearWorkspace()
+        }
       })
       .catch(() => {
         // Server unreachable: fall back to the sign-in page.
@@ -186,6 +203,7 @@ function App() {
     setCompanyName('')
     setFieldErrors({})
     setUserName('')
+    setStorageOwner('')
     setRegistrationMessage('')
     setErrorMessage('')
     setLogoutError('')
@@ -202,6 +220,7 @@ function App() {
       // End the session on the server first: if that fails the session
       // cookie is still valid, so the user must not be shown as signed out.
       await logout()
+      clearWorkspace()
       clearSessionState()
     } catch {
       setLogoutError(
@@ -245,6 +264,7 @@ function App() {
         onLogout={handleLogout}
         isSigningOut={isSigningOut}
         logoutError={logoutError}
+        storageOwner={storageOwner}
       />
     )
   }

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { productsData } from '../data/productsData.js'
 import { compareProducts, getProducts } from '../services/productService.js'
+import { loadWorkspace, saveComparison } from '../services/workspaceStorage.js'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
 import ProductDetails from './ProductDetails.jsx'
@@ -17,18 +18,24 @@ function Products({
   onSearchQueryChange = () => {},
   searchScope = 'all',
   onSearchScopeChange = () => {},
+  storageOwner = '',
 }) {
   const isImporter = role === 'Importer'
+  // The comparison selection saved before a page refresh (sessionStorage).
+  const [savedComparison] = useState(() => (
+    isImporter ? loadWorkspace(storageOwner).comparison : { productIds: [], isOpen: false }
+  ))
+  const restoringComparison = useRef(savedComparison.productIds.length > 0)
   const [catalogueResult, setCatalogueResult] = useState(null)
   const [searchResult, setSearchResult] = useState(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [selectedProduct, setSelectedProduct] = useState(null)
-  const [comparedProducts, setComparedProducts] = useState([])
+  const [comparedProductIds, setComparedProductIds] = useState(savedComparison.productIds)
   const [comparisonProducts, setComparisonProducts] = useState([])
   const [comparisonError, setComparisonError] = useState('')
   const [isComparing, setIsComparing] = useState(false)
   const comparisonPending = useRef(false)
-  const [showComparison, setShowComparison] = useState(false)
+  const [showComparison, setShowComparison] = useState(savedComparison.isOpen)
   const [showAddProductForm, setShowAddProductForm] = useState(false)
   const [productAddedNotice, setProductAddedNotice] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
@@ -37,13 +44,40 @@ function Products({
   const [maxPrice, setMaxPrice] = useState('')
   const search = searchQuery.trim()
 
+  // After a refresh: once the product list has loaded, drop saved products
+  // that are no longer available, then reopen the comparison if it was open.
+  // The compared products are always requested again from the server.
+  const restoreComparison = useEffectEvent((products) => {
+    if (!restoringComparison.current) return
+    restoringComparison.current = false
+
+    const availableIds = new Set(products.map((product) => product.id))
+    const productIds = savedComparison.productIds.filter((id) => availableIds.has(id))
+    setComparedProductIds((currentIds) => currentIds.filter((id) => availableIds.has(id)))
+
+    if (savedComparison.isOpen && productIds.length >= 2) {
+      runComparison(productIds)
+    } else {
+      setShowComparison(false)
+    }
+  })
+
+  // Save the selection, so it is still there after a refresh.
+  useEffect(() => {
+    if (isImporter && storageOwner) {
+      saveComparison(storageOwner, comparedProductIds, showComparison)
+    }
+  }, [isImporter, storageOwner, comparedProductIds, showComparison])
+
   useEffect(() => {
     if (!isImporter) return undefined
 
     let cancelled = false
     getProducts()
       .then((products) => {
-        if (!cancelled) setCatalogueResult({ attempt: loadAttempt, products, error: '' })
+        if (cancelled) return
+        setCatalogueResult({ attempt: loadAttempt, products, error: '' })
+        restoreComparison(products)
       })
       .catch((error) => {
         if (!cancelled) setCatalogueResult({ attempt: loadAttempt, products: [], error: error.message })
@@ -127,33 +161,39 @@ function Products({
   function toggleProductComparison(product) {
     if (comparisonPending.current) return
     setComparisonError('')
-    setComparedProducts((currentProducts) => (
-      currentProducts.some((item) => item.id === product.id)
-        ? currentProducts.filter((item) => item.id !== product.id)
-        : [...currentProducts, product]
+    setComparedProductIds((currentIds) => (
+      currentIds.includes(product.id)
+        ? currentIds.filter((id) => id !== product.id)
+        : [...currentIds, product.id]
     ))
   }
 
   function removeComparedProduct(productId) {
-    setComparedProducts((currentProducts) => currentProducts.filter((item) => item.id !== productId))
+    setComparedProductIds((currentIds) => currentIds.filter((id) => id !== productId))
     setComparisonProducts((currentProducts) => currentProducts.filter((item) => item.id !== productId))
 
-    if (comparedProducts.length <= 2) {
+    if (comparedProductIds.length <= 2) {
       setShowComparison(false)
     }
   }
 
-  async function submitComparison() {
-    if (comparisonPending.current || comparedProducts.length < 2) return
+  function submitComparison() {
+    if (comparedProductIds.length < 2) return
+    runComparison(comparedProductIds)
+  }
+
+  async function runComparison(productIds) {
+    if (comparisonPending.current) return
     comparisonPending.current = true
     setIsComparing(true)
     setComparisonError('')
     try {
-      const products = await compareProducts(comparedProducts.map((product) => product.id))
+      const products = await compareProducts(productIds)
       setComparisonProducts(products)
       setShowComparison(true)
     } catch (error) {
       setComparisonError(error.message)
+      setShowComparison(false)
     } finally {
       comparisonPending.current = false
       setIsComparing(false)
@@ -804,11 +844,11 @@ function Products({
                   type="button"
                   variant="outline"
                   className="products-page__compare-button"
-                  disabled={comparedProducts.length < 2}
+                  disabled={comparedProductIds.length < 2}
                   loading={isComparing}
                   onClick={submitComparison}
                 >
-                  {isComparing ? 'Comparing...' : <>Compare <span>({comparedProducts.length})</span></>}
+                  {isComparing ? 'Comparing...' : <>Compare <span>({comparedProductIds.length})</span></>}
                 </Button>
               )}
             </div>
@@ -890,7 +930,7 @@ function Products({
                 style: 'currency',
                 currency: product.currency,
               }).format(product.price)
-              const isSelectedForComparison = comparedProducts.some((item) => item.id === product.id)
+              const isSelectedForComparison = comparedProductIds.includes(product.id)
 
               return (
                 <Card

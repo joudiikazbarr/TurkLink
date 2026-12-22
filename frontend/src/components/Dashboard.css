@@ -67,11 +67,12 @@
 }
 .message-badge {
   margin-left: auto;
-  width: 23px;
+  min-width: 23px;
+  padding: 0 5px;
   height: 23px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: 12px;
   background: #c52a42;
   color: #fff;
   font-size: 12px;

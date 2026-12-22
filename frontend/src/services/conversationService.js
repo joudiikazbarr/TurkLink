@@ -285,3 +285,100 @@ export async function uploadAttachmentPreview(conversationId, file) {
 
   return data
 }
+
+function getReadErrorMessage(response, data, fallback) {
+  if (response.status === 401
+    || (response.status === 403 && getDetailMessage(data) === 'Authentication credentials were not provided.')) {
+    return 'Your session has expired. Please sign in again.'
+  }
+  if (response.status === 404) return 'This conversation could not be found.'
+  return getDetailMessage(data) || fallback
+}
+
+async function requestJson(url, options, fallbackMessage) {
+  let response
+  let data
+  try {
+    response = await fetch(url, { credentials: 'include', ...options })
+    data = await response.json().catch(() => null)
+  } catch {
+    throw new ConversationApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+  if (!response.ok) {
+    throw new ConversationApiError(
+      getReadErrorMessage(response, data, fallbackMessage),
+      response.status,
+    )
+  }
+  return data
+}
+
+/**
+ * The signed-in user's conversations, newest activity first:
+ * GET /api/v1/conversations/ (API_CONTRACTS.md 9.1, PO decisions E1, E3).
+ * Each item: { id, counterpart_name, counterpart_role, product_id,
+ * product_name, last_activity_at, unread_count }. No message preview.
+ */
+export async function listConversations() {
+  const data = await requestJson(
+    '/api/v1/conversations/',
+    { method: 'GET', headers: { Accept: 'application/json' } },
+    'Could not load your conversations. Please try again.',
+  )
+  return Array.isArray(data) ? data : []
+}
+
+/**
+ * Total unread messages over all the user's conversations, as of now:
+ * GET /api/v1/conversations/unread-count/ (API_CONTRACTS.md 9.5, PO N10).
+ */
+export async function getUnreadCount() {
+  const data = await requestJson(
+    '/api/v1/conversations/unread-count/',
+    { method: 'GET', headers: { Accept: 'application/json' } },
+    'Could not load the unread count.',
+  )
+  const count = Number(data?.unread_count)
+  return Number.isSafeInteger(count) && count >= 0 ? count : 0
+}
+
+/**
+ * Marks the messages up to lastReadMessageId as read for the signed-in user:
+ * POST /api/v1/conversations/{id}/read/ (API_CONTRACTS.md 9.6). The marker
+ * only moves forward. Resolves with { conversation_id, unread_count }.
+ */
+export async function markConversationRead(conversationId, lastReadMessageId) {
+  const normalizedConversationId = normalizeConversationId(conversationId)
+  if (!Number.isSafeInteger(lastReadMessageId) || lastReadMessageId <= 0) {
+    throw new ConversationApiError('Invalid message ID.', 400)
+  }
+
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  }
+  const csrfToken = getCsrfToken()
+  if (csrfToken) headers['X-CSRFToken'] = csrfToken
+
+  return requestJson(
+    `/api/v1/conversations/${normalizedConversationId}/read/`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ last_read_message_id: lastReadMessageId }),
+    },
+    'Could not update the unread count.',
+  )
+}
+
+// Fired after messages are marked read, so the unread badge reloads.
+export const UNREAD_CHANGED_EVENT = 'turklink:unread-changed'
+
+export function notifyUnreadChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new window.Event(UNREAD_CHANGED_EVENT))
+  }
+}

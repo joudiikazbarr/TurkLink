@@ -15,7 +15,9 @@ import {
   normalizeConversationId,
   trimMessageText,
   tryStartConversationRefresh,
+  markShownMessagesRead,
 } from './conversationViewState.js'
+import { formatLastActivity, formatUnreadCount } from './messagesViewState.js'
 
 test('normalizes valid conversation IDs and rejects invalid IDs', () => {
   assert.equal(normalizeConversationId(12), 12)
@@ -277,4 +279,47 @@ test('applies the 1 to 1024 rule to the same edge cases as the server', () => {
   assert.equal(getMessageLength('e\u0301'), 2)
   assert.equal(getMessageDraftError('e\u0301'.repeat(512)), '')
   assert.equal(getMessageDraftError(`${'e\u0301'.repeat(512)}x`), tooLong)
+})
+
+test('markShownMessagesRead posts the newest id once and reports the change', async () => {
+  const calls = []
+  let marked = 0
+  const marker = { current: 0 }
+  const options = {
+    markRead: async (...args) => { calls.push(args) },
+    onMarked: () => { marked += 1 },
+  }
+
+  await markShownMessagesRead('7', [{ id: 3 }, { id: 9 }, { id: 5 }], marker, options)
+  // Nothing newer: no second request.
+  assert.equal(markShownMessagesRead('7', [{ id: 9 }], marker, options), null)
+  // No messages: nothing to mark.
+  assert.equal(markShownMessagesRead('8', [], { current: 0 }, options), null)
+
+  assert.deepEqual(calls, [['7', 9]])
+  assert.equal(marked, 1)
+  assert.equal(marker.current, 9)
+})
+
+test('markShownMessagesRead lets a failed request be retried', async () => {
+  const marker = { current: 0 }
+  let attempts = 0
+  const options = { markRead: async () => { attempts += 1; throw new Error('down') } }
+
+  await markShownMessagesRead('7', [{ id: 4 }], marker, options)
+  await markShownMessagesRead('7', [{ id: 4 }], marker, options)
+
+  assert.equal(attempts, 2)
+  assert.equal(marker.current, 0)
+})
+
+test('unread counts and last activity are formatted for the list', () => {
+  assert.equal(formatUnreadCount(0), '')
+  assert.equal(formatUnreadCount(-1), '')
+  assert.equal(formatUnreadCount(null), '')
+  assert.equal(formatUnreadCount(7), '7')
+  assert.equal(formatUnreadCount(150), '99+')
+  assert.equal(formatLastActivity('not a date'), '')
+  assert.equal(formatLastActivity(null), '')
+  assert.ok(formatLastActivity('2026-12-01T10:00:00Z', new Date('2026-12-22T10:00:00Z')).includes('2026'))
 })

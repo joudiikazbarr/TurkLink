@@ -35,7 +35,9 @@ Rollback: there is no automatic reverse. See
 deploy/individual-importers/README.md for the manual rollback SQL, which
 needs separate approval.
 """
-from django.db import migrations
+import django.contrib.postgres.fields
+import django.db.models.functions.datetime
+from django.db import migrations, models
 
 FORWARD_SQL = r"""
 SET LOCAL lock_timeout = '15s';
@@ -218,6 +220,140 @@ class Migration(migrations.Migration):
         ("accounts", "0001_initial"),
     ]
 
+    initial = True
+
     operations = [
+        # Django's record of the product models. They are managed=False, so
+        # these operations create no tables; only the SQL below changes the
+        # database.
+        migrations.CreateModel(
+            name='Category',
+            fields=[
+                ('id', models.BigAutoField(primary_key=True, serialize=False)),
+                ('name', models.CharField(max_length=100, unique=True)),
+                ('description', models.TextField(blank=True, null=True)),
+                ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+            ],
+            options={
+                'db_table': 'categories',
+                'managed': False,
+            },
+        ),
+        migrations.CreateModel(
+            name='Company',
+            fields=[
+                ('id', models.BigAutoField(primary_key=True, serialize=False)),
+                ('company_name', models.CharField(max_length=150)),
+                ('country', models.CharField(blank=True, max_length=100, null=True)),
+                ('address', models.TextField(blank=True, null=True)),
+                ('verification_status', models.CharField(blank=True, max_length=20, null=True)),
+                ('logo_path', models.TextField(blank=True, null=True)),
+                ('description', models.TextField(blank=True, null=True)),
+                ('business_type', models.CharField(blank=True, max_length=100, null=True)),
+                ('industry', models.CharField(blank=True, max_length=100, null=True)),
+                ('year_established', models.IntegerField(blank=True, null=True)),
+                ('website', models.CharField(blank=True, max_length=255, null=True)),
+                ('tax_id', models.CharField(blank=True, max_length=100, null=True)),
+                ('export_countries', django.contrib.postgres.fields.ArrayField(base_field=models.TextField(), blank=True, null=True)),
+                ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+            ],
+            options={
+                'db_table': 'companies',
+                'managed': False,
+            },
+        ),
+        migrations.CreateModel(
+            name='Conversation',
+            fields=[
+                ('id', models.BigAutoField(primary_key=True, serialize=False)),
+                ('importer_last_read_message_id', models.BigIntegerField(blank=True, null=True)),
+                ('exporter_last_read_message_id', models.BigIntegerField(blank=True, null=True)),
+                ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+                ('updated_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+            ],
+            options={
+                'db_table': 'conversations',
+                'managed': False,
+            },
+        ),
+        migrations.CreateModel(
+            name='ConversationAttachmentPreview',
+            fields=[
+                ('id', models.BigAutoField(primary_key=True, serialize=False)),
+                ('file_name', models.CharField(max_length=255)),
+                ('storage_path', models.TextField(unique=True)),
+                ('file_type', models.CharField(max_length=100)),
+                ('file_size', models.IntegerField()),
+                ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+            ],
+            options={
+                'db_table': 'conversation_attachment_previews',
+                'managed': False,
+            },
+        ),
+        migrations.CreateModel(
+            name='Message',
+            fields=[
+                ('id', models.BigAutoField(primary_key=True, serialize=False)),
+                ('message_text', models.TextField(blank=True, null=True)),
+                ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+            ],
+            options={
+                'db_table': 'messages',
+                'managed': False,
+            },
+        ),
+        migrations.CreateModel(
+            name='Product',
+            fields=[
+                ('id', models.BigAutoField(primary_key=True, serialize=False)),
+                ('name', models.CharField(max_length=150)),
+                ('description', models.TextField()),
+                ('price', models.DecimalField(decimal_places=2, max_digits=12)),
+                ('currency', models.CharField(max_length=10)),
+                ('available_quantity', models.DecimalField(decimal_places=0, max_digits=20)),
+                ('measurement_unit', models.TextField()),
+                ('is_available', models.BooleanField()),
+                ('image_path', models.TextField(blank=True, null=True)),
+                ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+                ('updated_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+            ],
+            options={
+                'db_table': 'products',
+                'managed': False,
+            },
+        ),
+        migrations.CreateModel(
+            name='Profile',
+            fields=[
+                ('id', models.BigAutoField(primary_key=True, serialize=False)),
+                ('full_name', models.CharField(blank=True, max_length=100, null=True)),
+                ('role', models.CharField(max_length=20)),
+                ('phone_number', models.CharField(blank=True, max_length=30, null=True)),
+                ('preferred_language', models.CharField(blank=True, max_length=10, null=True)),
+                ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+                ('updated_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+            ],
+            options={
+                'db_table': 'profiles',
+                'managed': False,
+            },
+        ),
+        migrations.CreateModel(
+            name='RFQ',
+            fields=[
+                ('id', models.BigAutoField(primary_key=True, serialize=False)),
+                ('description', models.TextField(blank=True, null=True)),
+                ('status', models.CharField(max_length=20)),
+                ('quantity', models.IntegerField()),
+                ('target_price', models.DecimalField(blank=True, decimal_places=2, max_digits=12, null=True)),
+                ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+                ('updated_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
+            ],
+            options={
+                'db_table': 'rfqs',
+                'managed': False,
+            },
+        ),
         migrations.RunSQL(FORWARD_SQL, reverse_sql=migrations.RunSQL.noop),
     ]

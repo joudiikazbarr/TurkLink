@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
+import {
+  UNREAD_CHANGED_EVENT,
+  getUnreadCount,
+} from '../services/conversationService.js'
 import { loadWorkspace, savePage } from '../services/workspaceStorage.js'
 import BrandLogo from './BrandLogo.jsx'
 import Icon from './Icon.jsx'
+import MessagesPage from './MessagesPage.jsx'
+import { formatUnreadCount } from './messagesViewState.js'
 import MyProducts from './MyProducts.jsx'
 import Products from './Products.jsx'
 import ReceivedPriceRequestsPage from './ReceivedPriceRequestsPage.jsx'
@@ -24,11 +30,13 @@ const navigationItemsByRole = {
   Importer: [
     { label: 'Dashboard', icon: 'home' },
     { label: 'Products', icon: 'layers' },
+    { label: 'Messages', icon: 'message' },
   ],
   Exporter: [
     { label: 'Dashboard', icon: 'home' },
     { label: 'My Products', icon: 'layers' },
     { label: 'Received Price Requests', icon: 'document' },
+    { label: 'Messages', icon: 'message' },
   ],
 }
 
@@ -36,6 +44,39 @@ const featureDescriptions = {
   Products: 'Browse, search and compare products from Turkish exporters.',
   'My Products': 'Add, edit and remove the products you offer.',
   'Received Price Requests': 'See the price requests importers sent for your products.',
+  Messages: 'Read and answer your conversations.',
+}
+
+// The real total of unread messages (PO decision N10). It is loaded when the
+// dashboard opens, when the user changes page and after messages are marked
+// read; there is no polling (E4). A failed load hides the badge.
+function useUnreadCount(currentPage) {
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    let request = 0
+
+    function load() {
+      const current = ++request
+      getUnreadCount()
+        .then((count) => {
+          if (active && current === request) setUnreadCount(count)
+        })
+        .catch(() => {
+          if (active && current === request) setUnreadCount(0)
+        })
+    }
+
+    load()
+    window.addEventListener(UNREAD_CHANGED_EVENT, load)
+    return () => {
+      active = false
+      window.removeEventListener(UNREAD_CHANGED_EVENT, load)
+    }
+  }, [currentPage])
+
+  return unreadCount
 }
 
 function getNavigationItems(role) {
@@ -49,7 +90,7 @@ function getInitialPage(storageOwner, role) {
   return getNavigationItems(role).some((item) => item.label === page) ? page : 'Dashboard'
 }
 
-function Sidebar({ role, currentPage, onNavigate }) {
+function Sidebar({ role, currentPage, onNavigate, unreadCount }) {
   return (
     <aside className="dashboard-sidebar">
       <button className="dashboard-logo" type="button" aria-label="TurkLink home" onClick={() => onNavigate('Dashboard')}>
@@ -59,20 +100,24 @@ function Sidebar({ role, currentPage, onNavigate }) {
       <nav className="sidebar-nav" aria-label="Dashboard navigation">
         <div className="sidebar-group">
           <p className="sidebar-group-title">WORKSPACE</p>
-          {getNavigationItems(role).map(({ label, icon }) => (
-            <button
-              key={label}
-              type="button"
-              className={currentPage === label ? 'active' : undefined}
-              aria-label={label}
-              aria-current={currentPage === label ? 'page' : undefined}
-              title={label}
-              onClick={() => onNavigate(label)}
-            >
-              <Icon name={icon} size={20} />
-              <span>{label}</span>
-            </button>
-          ))}
+          {getNavigationItems(role).map(({ label, icon }) => {
+            const badge = label === 'Messages' ? formatUnreadCount(unreadCount) : ''
+            return (
+              <button
+                key={label}
+                type="button"
+                className={currentPage === label ? 'active' : undefined}
+                aria-label={badge ? `${label}, ${unreadCount} unread` : label}
+                aria-current={currentPage === label ? 'page' : undefined}
+                title={label}
+                onClick={() => onNavigate(label)}
+              >
+                <Icon name={icon} size={20} />
+                <span>{label}</span>
+                {badge && <span className="message-badge" aria-hidden="true">{badge}</span>}
+              </button>
+            )
+          })}
         </div>
       </nav>
     </aside>
@@ -208,6 +253,7 @@ function Dashboard({
   const [globalSearch, setGlobalSearch] = useState('')
   const [searchScope, setSearchScope] = useState('all')
   const firstName = userName.trim().split(/\s+/)[0]
+  const unreadCount = useUnreadCount(currentPage)
 
   useEffect(() => {
     const greetingTimer = window.setInterval(() => {
@@ -227,6 +273,7 @@ function Dashboard({
         role={role}
         currentPage={currentPage}
         onNavigate={setCurrentPage}
+        unreadCount={unreadCount}
       />
       <div className="dashboard-shell">
         <Topbar
@@ -246,7 +293,9 @@ function Dashboard({
           </Alert>
         )}
         <main className="dashboard-main">
-          {role === 'Exporter' && currentPage === 'My Products' ? (
+          {currentPage === 'Messages' ? (
+            <MessagesPage role={role} userName={userName} />
+          ) : role === 'Exporter' && currentPage === 'My Products' ? (
             <MyProducts userName={userName} />
           ) : role === 'Exporter' && currentPage === 'Received Price Requests' ? (
             <ReceivedPriceRequestsPage />

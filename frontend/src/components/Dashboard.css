@@ -223,6 +223,217 @@
 .dashboard-placeholder h1 { margin:0; color:#172033; font-size:28px; }
 .dashboard-placeholder p:not(.placeholder-eyebrow) { margin:10px 0 22px; color:#68758a; font-size:14px; }
 .dashboard-placeholder button { min-height:40px; padding:0 16px; border:0; border-radius:7px; background:var(--red); color:#fff; font-weight:700; }
+.messages-inbox {
+  min-height: calc(100vh - 103px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+}
+.messages-inbox__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 10px;
+}
+.messages-inbox__header p {
+  margin: 0 0 4px;
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.messages-inbox__header h1 {
+  margin: 0;
+  color: #172033;
+  font-size: 25px;
+}
+.messages-inbox__header button {
+  height: 38px;
+  border: 1px solid #dfe4ea;
+  border-radius: 7px;
+  background: #fff;
+  color: #344054;
+  padding: 0 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.messages-inbox__panels {
+  height: calc(100vh - 165px);
+  min-height: 520px;
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #e8eaee;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 24px rgba(25, 40, 60, .05);
+}
+.messages-inbox__list {
+  min-width: 0;
+  border-right: 1px solid #edf0f3;
+  background: #fff;
+}
+.messages-inbox__search {
+  height: 48px;
+  margin: 12px;
+  border: 1px solid #dfe4ea;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  color: #667085;
+}
+.messages-inbox__search input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #344054;
+}
+.messages-inbox__items {
+  max-height: calc(100% - 72px);
+  overflow-y: auto;
+  padding: 0 8px 10px;
+}
+.messages-inbox__item {
+  width: 100%;
+  min-height: 78px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  text-align: left;
+  color: #344054;
+  cursor: pointer;
+}
+.messages-inbox__item:hover,
+.messages-inbox__item.active {
+  background: #fff2f4;
+}
+.messages-inbox__avatar {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f3f4f6;
+  color: #a51d35;
+  font-weight: 700;
+}
+.messages-inbox__item-copy {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.messages-inbox__item-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.messages-inbox__item-heading strong {
+  overflow: hidden;
+  color: #1d2939;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.messages-inbox__item-heading time {
+  flex: 0 0 auto;
+  color: #98a2b3;
+  font-size: 10px;
+}
+.messages-inbox__preview {
+  overflow: hidden;
+  color: #667085;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.messages-inbox__unread {
+  min-width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.messages-inbox__state {
+  margin: 18px 14px;
+  color: #667085;
+  font-size: 13px;
+  text-align: center;
+}
+.messages-inbox__state--error {
+  border: 1px solid #fecdca;
+  border-radius: 8px;
+  background: #fffbfa;
+  color: #b42318;
+  padding: 12px;
+}
+.messages-inbox__chat {
+  min-width: 0;
+  min-height: 0;
+  background: #f8f9fb;
+  overflow: hidden;
+}
+.messages-inbox__chat .conversation-page {
+  height: 100%;
+  padding: 16px;
+  overflow-y: auto;
+}
+.messages-inbox__chat .conversation-page__back,
+.messages-inbox__chat .conversation-page__content {
+  max-width: none;
+}
+.messages-inbox__chat .conversation-page__back {
+  display: none;
+}
+.messages-inbox__chat .conversation-page__content {
+  height: 100%;
+  grid-template-rows: auto auto minmax(220px, 1fr) auto;
+}
+.messages-inbox__chat .conversation-page__thread {
+  min-height: 220px;
+  max-height: none;
+}
+.messages-inbox__chat .conversation-page__participants {
+  display: none;
+}
+.messages-inbox__empty-chat {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  color: #667085;
+}
+.messages-inbox__empty-chat span {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff1f3;
+  color: var(--red);
+}
+.messages-inbox__empty-chat h2 {
+  margin: 12px 0 5px;
+  color: #344054;
+  font-size: 17px;
+}
+.messages-inbox__empty-chat p {
+  margin: 0;
+  font-size: 13px;
+}
 .rfq-modal { width:min(430px,100%); background:#fff; border-radius:12px; padding:28px; position:relative; box-shadow:0 24px 60px rgba(15,23,42,.2); }
 .rfq-modal h2 { margin-bottom:7px; } .rfq-modal p { color:#68758a; font-size:13px; margin-bottom:18px; }
 .modal-close { position:absolute; right:16px; top:12px; border:0; background:transparent; font-size:24px; color:#667085; }
@@ -250,6 +461,20 @@
   .dashboard-content-grid { grid-template-columns:1fr; }
 }
 @media (max-width:720px) {
+  .messages-inbox {
+    min-height: calc(100vh - 153px);
+  }
+  .messages-inbox__header button {
+    font-size: 11px;
+  }
+  .messages-inbox__panels {
+    height: calc(100vh - 215px);
+    min-height: 470px;
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .messages-inbox__chat .conversation-page {
+    padding: 10px;
+  }
   .dashboard-page { display:block; }
   .dashboard-sidebar { position:fixed; left:0; right:0; bottom:0; top:auto; height:62px; width:100%; border-right:0; border-top:1px solid #e7eaef; }
   .dashboard-logo { display:none; }
@@ -745,6 +970,9 @@
 @media (max-width:390px) {
   .dashboard-topbar { padding:0 7px; }
   .topbar-actions { gap:1px; }
+  .messages-inbox__panels {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
   .dashboard-welcome h1 { font-size:18px; }
   .hero-role-tag { font-size:7px; }
   .rfq-status { min-height:22px; padding:3px 6px; font-size:9px; }

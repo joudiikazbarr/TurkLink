@@ -5,6 +5,7 @@ import Icon from './Icon.jsx'
 import MyProducts from './MyProducts.jsx'
 import Products from './Products.jsx'
 import ReceivedPriceRequestsPage from './ReceivedPriceRequestsPage.jsx'
+import MessagesInbox from './MessagesInbox.jsx'
 import Alert from './ui/Alert.jsx'
 import Button from './ui/Button.jsx'
 import Card from './ui/Card.jsx'
@@ -91,7 +92,6 @@ function Sidebar({ role, currentPage, onNavigate }) {
                 >
                   <Icon name={icon} size={20} />
                   <span>{visibleLabel}</span>
-                  {label === 'Messages' && <span className="message-badge">5</span>}
                 </button>
               )
             })}
@@ -146,9 +146,8 @@ function Topbar({
           <Icon name="bell" size={20} />
           <span className="topbar-count notification-count">3</span>
         </button>
-        <button type="button" className="messages-button" aria-label="Messages, 5 unread">
+        <button type="button" className="messages-button" aria-label="Messages">
           <Icon name="message" size={19} />
-          <span className="topbar-count">5</span>
         </button>
         <div className="profile-wrap">
           <button
@@ -594,6 +593,12 @@ function Dashboard({
             />
           ) : role === 'Exporter' && currentPage === 'My RFQs' ? (
             <ReceivedPriceRequestsPage />
+          ) : currentPage === 'Messages' ? (
+            <MessagesInbox
+              role={role}
+              userName={userName}
+              onBack={() => setCurrentPage('Dashboard')}
+            />
           ) : (
             <PlaceholderPage title={pageTitle} onBack={() => setCurrentPage('Dashboard')} />
           )}

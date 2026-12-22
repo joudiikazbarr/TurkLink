@@ -93,6 +93,43 @@ export async function startConversation({ productId, exporterId } = {}) {
   throw new ConversationApiError(message, response.status)
 }
 
+export async function getConversations() {
+  let response
+  let data
+  try {
+    response = await fetch('/api/v1/conversations/', {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    })
+    data = await response.json().catch(() => null)
+  } catch {
+    throw new ConversationApiError(
+      'Could not reach the server. Check your connection and try again.',
+      0,
+    )
+  }
+
+  if (!response.ok) {
+    let message = 'Could not load conversations. Please try again.'
+    if (response.status === 401) {
+      message = 'Your session has expired. Please sign in again.'
+    } else if (response.status === 405) {
+      message = 'Conversation listing is not supported by the server yet.'
+    } else if (response.status === 403) {
+      message = 'You do not have permission to view conversations.'
+    } else {
+      const detail = getDetailMessage(data)
+      if (detail) message = detail
+    }
+    throw new ConversationApiError(message, response.status)
+  }
+
+  if (Array.isArray(data)) return data
+  if (Array.isArray(data?.results)) return data.results
+  return []
+}
+
 export async function getConversationMessages(conversationId) {
   const normalizedConversationId = normalizeConversationId(conversationId)
 

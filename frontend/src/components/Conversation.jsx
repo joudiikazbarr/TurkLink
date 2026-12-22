@@ -95,6 +95,7 @@ export function AttachmentPreview({ attachment, onRemove }) {
 function Conversation({
   exporter,
   importerName = 'Demo Importer',
+  accountName,
   productName,
   conversationId,
   currentRole = 'importer',
@@ -107,7 +108,9 @@ function Conversation({
   const nextAttachmentId = useRef(0)
   const previewUrls = useRef(new Map())
   const companyName = exporter?.companyName || 'Exporter'
-  const currentImporter = (
+  const currentParticipant = (
+    typeof accountName === 'string' ? accountName.trim() : ''
+  ) || (
     typeof importerName === 'string' ? importerName.trim() : ''
   ) || 'Demo Importer'
   const threadRef = useRef(null)
@@ -679,11 +682,11 @@ function Conversation({
           <div className="conversation-page__participant-list">
             <div className="conversation-page__participant">
               <span className="conversation-page__avatar" aria-hidden="true">
-                {currentImporter.charAt(0).toLocaleUpperCase()}
+                {currentParticipant.charAt(0).toLocaleUpperCase()}
               </span>
               <span className="conversation-page__participant-copy">
-                <strong>{currentImporter}</strong>
-                <span>Importer (you)</span>
+                <strong>{currentParticipant}</strong>
+                <span>{currentRole === 'exporter' ? 'Exporter (you)' : 'Importer (you)'}</span>
               </span>
             </div>
             <div className="conversation-page__participant">
@@ -692,7 +695,7 @@ function Conversation({
               </span>
               <span className="conversation-page__participant-copy">
                 <strong>{companyName}</strong>
-                <span>Exporter</span>
+                <span>{currentRole === 'exporter' ? 'Importer' : 'Exporter'}</span>
               </span>
             </div>
           </div>
@@ -751,7 +754,7 @@ function Conversation({
                 >
                   <span className="conversation-page__message-author">
                     {message.senderName
-                      || (message.sender === 'receiver' ? companyName : currentImporter)}
+                      || (message.sender === 'receiver' ? companyName : currentParticipant)}
                   </span>
                   {message.text}
                   {displayTime && (

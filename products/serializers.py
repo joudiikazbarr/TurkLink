@@ -25,6 +25,9 @@ from .storage import get_storage_bucket
 
 logger = logging.getLogger(__name__)
 
+# How long a signed product image link works, in seconds.
+PRODUCT_IMAGE_URL_EXPIRES_IN = 3600
+
 
 class ProductCreateSerializer(serializers.Serializer):
     name = serializers.CharField(
@@ -167,6 +170,13 @@ class ProductListSerializer(serializers.ModelSerializer):
         if not obj.image_path:
             return None
 
+        # A list view signs every image link in one storage request and
+        # passes the results in the context (see product_image_urls).
+        image_urls = self.context.get("image_urls")
+
+        if image_urls is not None:
+            return image_urls.get(obj.image_path)
+
         # A missing image link must not break the whole response: the
         # frontend shows a placeholder when "image" is null. The cause is
         # logged so it shows up in the Render logs.
@@ -174,7 +184,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             bucket = get_storage_bucket()
             response = bucket.create_signed_url(
                 obj.image_path,
-                3600
+                PRODUCT_IMAGE_URL_EXPIRES_IN
             )
 
         except ImproperlyConfigured as error:
@@ -194,6 +204,57 @@ class ProductListSerializer(serializers.ModelSerializer):
             return None
 
         return response.get("signedURL") or response.get("signedUrl")
+
+
+def product_image_urls(products):
+    """Signed image links for several products, as {image_path: url}.
+
+    One Supabase Storage request for all the products instead of one per
+    product, so a list's response time no longer grows with the number of
+    images. The links are the same as for a single product: the product
+    images bucket, the stored path, valid for one hour.
+
+    A link that cannot be created is left out (the product's image is
+    then null) and the cause is logged, so the response is still returned.
+    """
+    paths = sorted({p.image_path for p in products if p.image_path})
+
+    if not paths:
+        return {}
+
+    try:
+        signed_urls = get_storage_bucket().create_signed_urls(
+            paths,
+            PRODUCT_IMAGE_URL_EXPIRES_IN
+        )
+
+    except ImproperlyConfigured as error:
+        logger.error("Product images not loaded: %s", error)
+        return {}
+
+    except Exception:
+        logger.exception(
+            "Product images not loaded: Supabase Storage could not "
+            "create a signed URL."
+        )
+        return {}
+
+    urls = {}
+
+    for item in signed_urls:
+        url = item.get("signedURL") or item.get("signedUrl")
+
+        if item.get("error") or not url:
+            logger.error(
+                "Product image %s not loaded: Supabase Storage could not "
+                "create a signed URL: %s",
+                item.get("path"),
+                item.get("error")
+            )
+        else:
+            urls[item.get("path")] = url
+
+    return urls
 
 
 class ProductComparisonSerializer(ProductListSerializer):

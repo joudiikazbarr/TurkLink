@@ -38,7 +38,8 @@ from .serializers import (
     AttachmentPreviewUploadSerializer,
     AttachmentPreviewSerializer,
     ATTACHMENT_TYPES,
-    get_attachment_extension
+    get_attachment_extension,
+    product_image_urls
 )
 from .storage import (
     upload_product_image,
@@ -206,9 +207,13 @@ class ProductListView(ProductCreateView):
             search_params.validated_data["scope"]
         )
 
+        # Read once: the image links and the serializer use the same rows.
+        products = list(products)
+
         serializer = ProductListSerializer(
             products,
-            many=True
+            many=True,
+            context={"image_urls": product_image_urls(products)}
         )
 
         return Response(
@@ -269,7 +274,8 @@ class ProductCompareView(APIView):
 
         serializer = ProductComparisonSerializer(
             products,
-            many=True
+            many=True,
+            context={"image_urls": product_image_urls(products)}
         )
 
         return Response(
@@ -289,18 +295,21 @@ class MyProductsView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        products = Product.objects.filter(
-            exporter=request.user
-        ).select_related(
-            "category",
-            "exporter",
-            "exporter__profile",
-            "exporter__profile__company"
-        ).order_by("id")
+        products = list(
+            Product.objects.filter(
+                exporter=request.user
+            ).select_related(
+                "category",
+                "exporter",
+                "exporter__profile",
+                "exporter__profile__company"
+            ).order_by("id")
+        )
 
         serializer = ProductDetailSerializer(
             products,
-            many=True
+            many=True,
+            context={"image_urls": product_image_urls(products)}
         )
 
         return Response(

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test } from 'node:test'
 
 import {
   ConversationApiError,
+  getConversations,
   getConversationMessages,
   sendConversationMessage,
   startConversation,
@@ -358,6 +359,24 @@ test('shows the server message_text error for a refused message', async () => {
     sendConversationMessage(12, 'Hello'),
     (error) => error.status === 400
       && error.message === 'Ensure this field has no more than 1024 characters.',
+  )
+})
+
+test('gets the conversations collection', async () => {
+  const calls = captureRequest(200, [{ id: 12 }, { id: 13 }])
+
+  assert.deepEqual(await getConversations(), [{ id: 12 }, { id: 13 }])
+  assert.equal(calls[0].url, '/api/v1/conversations/')
+  assert.equal(calls[0].options.method, 'GET')
+})
+
+test('reports that conversation listing is unsupported with an HTTP 405', async () => {
+  captureRequest(405, { detail: 'Method "GET" not allowed.' })
+
+  await assert.rejects(
+    getConversations(),
+    (error) => error.status === 405
+      && error.message === 'Conversation listing is not supported by the server yet.',
   )
 })
 

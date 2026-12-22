@@ -63,6 +63,17 @@ class ProductCreateView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        # Product Owner decision: an Exporter without an associated
+        # Company cannot add products. Checked before validation, so
+        # nothing is saved or uploaded for such an account.
+        try:
+            request.user.profile.company
+        except ObjectDoesNotExist:
+            return Response(
+                {"detail": "Your account is not linked to a company."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         serializer = ProductCreateSerializer(data=request.data)
 
         if not serializer.is_valid():

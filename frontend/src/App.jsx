@@ -448,8 +448,6 @@ function App() {
                   />
                   Remember me
                 </label>
-
-                <a href="#forgot-password">Forgot password?</a>
               </div>
             )}
 

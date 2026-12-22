@@ -15,6 +15,8 @@ import {
 } from './chatAttachments.js'
 import {
   getConversationMessages,
+  markConversationRead,
+  notifyUnreadChanged,
   sendConversationMessage,
   uploadAttachmentPreview,
 } from '../services/conversationService.js'
@@ -24,6 +26,7 @@ import {
   getConversationViewState,
   getMessageDateTime,
   getMessageDraftError,
+  markShownMessagesRead,
   getMessageLength,
   mapConversationMessage,
   mapConversationMessages,
@@ -92,9 +95,16 @@ export function AttachmentPreview({ attachment, onRemove }) {
   )
 }
 
+const ROLE_LABELS = { importer: 'Importer', exporter: 'Exporter' }
+const MARK_READ = { markRead: markConversationRead, onMarked: notifyUnreadChanged }
+
+// Both roles use this page (PO decision E1). The counterpart is the Exporter
+// company for an Importer, and the Importer's Full Name for an Exporter.
 function Conversation({
   exporter,
-  importerName = 'Demo Importer',
+  counterpartName,
+  currentUserName,
+  importerName,
   productName,
   conversationId,
   currentRole = 'importer',
@@ -106,10 +116,16 @@ function Conversation({
   const fileInputRef = useRef(null)
   const nextAttachmentId = useRef(0)
   const previewUrls = useRef(new Map())
-  const companyName = exporter?.companyName || 'Exporter'
-  const currentImporter = (
-    typeof importerName === 'string' ? importerName.trim() : ''
-  ) || 'Demo Importer'
+  const ownRole = currentRole === 'exporter' ? 'exporter' : 'importer'
+  const otherRole = ownRole === 'importer' ? 'exporter' : 'importer'
+  const firstName = (...names) => names
+    .map((name) => (typeof name === 'string' ? name.trim() : ''))
+    .find(Boolean)
+  const companyName = firstName(counterpartName, exporter?.companyName)
+    || ROLE_LABELS[otherRole]
+  const currentImporter = firstName(currentUserName, importerName)
+    || ROLE_LABELS[ownRole]
+  const lastMarkedRead = useRef(0)
   const threadRef = useRef(null)
   const sendingMessage = useRef(false)
   const refreshingMessages = useRef(false)
@@ -145,6 +161,7 @@ function Conversation({
         )
         locallySentMessages.current = merge.remainingSent
         setMessages(merge.messages)
+        markShownMessagesRead(normalizedConversationId, loadedMessages, lastMarkedRead, MARK_READ)
       })
       .catch((error) => {
         if (cancelled) return
@@ -242,6 +259,7 @@ function Conversation({
       )
       locallySentMessages.current = merge.remainingSent
       setMessages(merge.messages)
+      markShownMessagesRead(normalizedConversationId, loadedMessages, lastMarkedRead, MARK_READ)
       setMessageLoadError('')
       setIsLoadingMessages(false)
     } catch (error) {
@@ -683,7 +701,7 @@ function Conversation({
               </span>
               <span className="conversation-page__participant-copy">
                 <strong>{currentImporter}</strong>
-                <span>Importer (you)</span>
+                <span>{ROLE_LABELS[ownRole]} (you)</span>
               </span>
             </div>
             <div className="conversation-page__participant">
@@ -692,7 +710,7 @@ function Conversation({
               </span>
               <span className="conversation-page__participant-copy">
                 <strong>{companyName}</strong>
-                <span>Exporter</span>
+                <span>{ROLE_LABELS[otherRole]}</span>
               </span>
             </div>
           </div>

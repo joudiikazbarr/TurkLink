@@ -312,7 +312,10 @@ found.
 
 -   Each Price Request must be associated with exactly one product.
 -   The associated Exporter is determined by the selected product.
--   The Importer is the authenticated user.
+-   The Importer is the authenticated user. Importers are individuals
+    (Product Owner decision N1, Option A): no company is needed. The
+    Price Request is saved for the user (`rfqs.buyer_user_id`); any
+    buyer or company sent by the client is ignored.
 -   One Price Request concerns one product only; combined or collective
     Price Requests are not supported.
 
@@ -337,6 +340,9 @@ Importer.
 
 **Purpose:** Retrieve Price Requests associated with the Exporter's
 products.
+
+`importer_name` is the Importer's registered Full Name, or `"Importer"`
+when there is none; never the e-mail address (PO decisions E10, R3).
 
 ### 7.4. Price Request Details
 
@@ -363,7 +369,35 @@ kept so that references to later sections remain valid.
 
 **Authentication:** Required.
 
-**Purpose:** Retrieve the authenticated user's conversations.
+**Role:** Importer or Exporter (PO decision E1).
+
+**Purpose:** Retrieve the authenticated user's conversations: for an
+Importer, the conversations they started; for an Exporter, those of the
+Exporter's company. An Exporter without a company gets an empty list.
+
+**Success response:** `200 OK`, newest activity first:
+
+```json
+[
+  {
+    "id": 3,
+    "counterpart_name": "Anatolia Textiles",
+    "counterpart_role": "exporter",
+    "product_id": 12,
+    "product_name": "Cotton Fabric",
+    "last_activity_at": "2026-12-20T09:30:00Z",
+    "unread_count": 2
+  }
+]
+```
+
+-   `counterpart_name` is the Exporter's company name for an Importer,
+    and the Importer's Full Name (or `"Importer"`) for an Exporter.
+-   `product_id` and `product_name` are `null` for a conversation
+    started from an Exporter Profile.
+-   There is no message preview (PO decision E3). The list changes only
+    when it is loaded again (manual Refresh, no polling: E4).
+-   `unread_count`: see 9.5.
 
 ### 9.2. Start a Conversation
 
@@ -385,6 +419,15 @@ A conversation can be initiated from:
 -   Starting a conversation from an Exporter Profile does not require a
     product reference.
 -   Chat must remain independent of the Price Request workflow.
+-   Importer only (`403` for others): Exporters reply but cannot start
+    conversations (PO decision E2). The Importer needs no company
+    (Option A).
+-   One conversation per Importer and Exporter company (E9): `201
+    Created` for a new conversation, `200 OK` with the existing one.
+
+**Success response:** `{"id", "importer_id", "exporter_company_id",
+"product_id", "created_at", "updated_at"}`. `importer_id` is the
+Importer's user id.
 
 ### 9.3. View Conversation Messages
 
@@ -395,6 +438,11 @@ A conversation can be initiated from:
 **Access:** Conversation participants only.
 
 **Purpose:** Retrieve the messages belonging to a conversation.
+
+Each message: `{"id", "conversation_id", "message_text", "sender_id",
+"sender_name", "sender_role", "sent_at"}`. `sender_id` is the sender's
+user id. `sender_name` is the Importer's Full Name (or `"Importer"`), or
+the Exporter's company name. Anyone who is not a participant gets `404`.
 
 ### 9.4. Send Message
 
@@ -416,6 +464,40 @@ An empty message, or one longer than 1024 characters, returns
 The messaging functionality must support text messages, images, and
 files as described in the project requirements.
 
+### 9.5. Unread Message Count
+
+**Endpoint:** `GET /api/v1/conversations/unread-count/`
+
+**Authentication:** Required.
+
+**Purpose:** The total of unread messages over the user's conversations
+(PO decision N10): `{"unread_count": 3}`.
+
+A message is unread for a user when the other participant sent it and its
+id is newer than the user's own read marker (9.6). The user's own messages
+and attachment previews never count. Messages that existed when unread
+counts were introduced are counted as read. Counts are correct as of the
+request; they are not pushed.
+
+### 9.6. Mark Messages as Read
+
+**Endpoint:** `POST /api/v1/conversations/{conversation_id}/read/`
+
+**Authentication:** Required (session and CSRF token).
+
+**Access:** Conversation participants only (`404` for anyone else).
+
+**Request body:** `{"last_read_message_id": 41}`: the newest message the
+user has seen. It must be a message of this conversation (`400`
+otherwise).
+
+**Success response:** `200 OK`:
+`{"conversation_id": 3, "unread_count": 0}`.
+
+-   The marker only moves forward; an older id changes nothing.
+-   Each side has its own marker. It is never shown to the other
+    participant (read receipts are not part of the MVP).
+
 ## 10. File Upload APIs
 
 **Product Owner decision (JN-81):** chat attachments are **preview-only**,
@@ -432,7 +514,7 @@ of the MVP.
 **Authentication:** Required (session and CSRF token).
 
 **Access:** Conversation participants only (the conversation's Importer
-company or Exporter company). Anyone else gets `404`, as for a
+or a member of its Exporter company). Anyone else gets `404`, as for a
 conversation that does not exist.
 
 **Content-Type:** `multipart/form-data`
@@ -453,7 +535,7 @@ conversation that does not exist.
 -   Stores the file in the private Supabase Storage bucket
     `chat-attachments`, under a random name.
 -   Saves its metadata in the `conversation_attachment_previews` table,
-    owned by the uploader's company.
+    owned by the uploader (`uploader_user_id`).
 -   Does **not** create a message, does **not** change the
     conversation's last activity, and is **never** returned by the
     messages endpoints (9.3, 9.4) or to the other participant.
@@ -472,12 +554,21 @@ conversation that does not exist.
 }
 ```
 
--   `url` is a signed URL for the file that works for one hour. It is
-    `null` when the link cannot be created. The storage path is never
-    returned.
+-   `url` is a signed URL for the file that works for up to one hour
+    (3600 seconds). It is `null` when the link cannot be created.
+-   **Storage path:** the file's storage path is not returned as a
+    separate field. It is, however, visible inside the signed URL, as in
+    every Supabase signed URL
+    (`.../storage/v1/object/sign/chat-attachments/conversations/{conversation_id}/{uploader_user_id}/{random name}.{ext}?token=...`).
+    The path contains only the conversation id, the uploader's own user
+    id and a random file name. It does not open the file: the bucket is
+    private and a valid token is needed.
 -   **A signed URL is a bearer link:** anyone who has it can open the
-    file until it expires. It is returned only in the uploader's own
-    upload response, but it is not technically limited to the uploader.
+    file until it expires, up to one hour. It is returned only in the
+    uploader's own upload response, but it is not technically limited to
+    the uploader, so it should not be shared, stored or logged.
+-   The response never contains the Supabase Secret Key, also when an
+    error occurs.
 -   There is no endpoint that lists or returns saved previews later.
 
 **Error responses:**

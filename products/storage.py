@@ -96,12 +96,13 @@ def delete_product_image(file_path):
     get_storage_bucket().remove([file_path])
 
 
-def upload_chat_attachment(file, conversation_id, company_id, extension,
+def upload_chat_attachment(file, conversation_id, owner_id, extension,
                            content_type):
-    """Store a validated chat file and return its path. The path uses a
-    random name, never the name sent by the user."""
+    """Store a validated chat file and return its path,
+    conversations/{conversation id}/{uploader user id}/{random name}. The
+    path uses a random name, never the name sent by the user."""
     file_path = (
-        f"conversations/{conversation_id}/{company_id}/"
+        f"conversations/{conversation_id}/{owner_id}/"
         f"{uuid.uuid4()}.{extension}"
     )
 

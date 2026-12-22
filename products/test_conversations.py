@@ -109,7 +109,7 @@ class ConversationRouteTests(TestCase):
         self.assertEqual(reverse('conversation-create'), CONVERSATIONS_URL)
         self.assertEqual(
             resolve(CONVERSATIONS_URL).func.view_class.__name__,
-            'ConversationCreateView',
+            'ConversationListCreateView',
         )
 
     def test_route_under_products_does_not_exist(self):
@@ -125,11 +125,14 @@ class StartConversationTests(ConversationTestCase):
         self.assertEqual(
             set(response.data),
             {
-                'id', 'importer_company_id', 'exporter_company_id',
+                'id', 'importer_id', 'exporter_company_id',
                 'product_id', 'created_at', 'updated_at',
             },
         )
         conversation = Conversation.objects.get(id=response.data['id'])
+        self.assertEqual(response.data['importer_id'], self.importer.id)
+        self.assertEqual(conversation.importer_user, self.importer)
+        # An importer who has a company keeps it on the conversation too.
         self.assertEqual(conversation.importer_company, self.company(self.importer))
         self.assertEqual(conversation.exporter_company, self.company(self.exporter))
         self.assertEqual(conversation.product, self.product)
@@ -295,14 +298,61 @@ class ConversationValidationTests(ConversationTestCase):
             'exporter_id',
         )
 
-    def test_importer_without_company_is_rejected(self):
+    def test_individual_importer_starts_a_conversation(self):
+        # Option A: importers are individuals and need no company.
         response = self.start(
             self.importer_without_company, {'product_id': self.product.id}
         )
 
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data['detail'], 'Importer company was not found.')
-        self.assertFalse(Conversation.objects.exists())
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            response.data['importer_id'], self.importer_without_company.id
+        )
+        conversation = Conversation.objects.get(id=response.data['id'])
+        self.assertEqual(conversation.importer_user, self.importer_without_company)
+        self.assertIsNone(conversation.importer_company)
+        self.assertEqual(conversation.exporter_company, self.company(self.exporter))
+
+    def test_individual_importer_gets_the_same_conversation_again(self):
+        first = self.start(
+            self.importer_without_company, {'product_id': self.product.id}
+        )
+        again = self.start(
+            self.importer_without_company,
+            {'exporter_id': self.exporter.id},
+        )
+
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(again.data['id'], first.data['id'])
+        self.assertEqual(Conversation.objects.count(), 1)
+
+    def test_older_conversation_saved_by_company_is_reused(self):
+        # A conversation saved before Option A has only the importer's
+        # company. The importer gets it back; no duplicate is created.
+        old = Conversation.objects.create(
+            importer_company=self.company(self.importer),
+            exporter_company=self.company(self.exporter),
+        )
+
+        response = self.start(self.importer, {'product_id': self.product.id})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['id'], old.id)
+        self.assertEqual(response.data['importer_id'], self.importer.id)
+        self.assertEqual(Conversation.objects.count(), 1)
+
+    def test_client_cannot_choose_the_importer(self):
+        response = self.start(
+            self.importer_without_company,
+            {
+                'product_id': self.product.id,
+                'importer_user_id': self.importer.id,
+                'importer_id': self.importer.id,
+            },
+        )
+
+        conversation = Conversation.objects.get(id=response.data['id'])
+        self.assertEqual(conversation.importer_user, self.importer_without_company)
 
     def test_exporter_without_company_is_rejected(self):
         response = self.start(
@@ -359,7 +409,13 @@ class ConversationAccessTests(ConversationTestCase):
 
         self.assertEqual(response.status_code, 201)
 
-    def test_get_is_not_allowed(self):
+    def test_get_lists_the_importers_conversations(self):
+        # GET is the conversation list (tested in test_conversation_list).
         self.client.force_authenticate(self.importer)
 
-        self.assertEqual(self.client.get(CONVERSATIONS_URL).status_code, 405)
+        self.assertEqual(self.client.get(CONVERSATIONS_URL).status_code, 200)
+
+    def test_put_is_not_allowed(self):
+        self.client.force_authenticate(self.importer)
+
+        self.assertEqual(self.client.put(CONVERSATIONS_URL, {}).status_code, 405)

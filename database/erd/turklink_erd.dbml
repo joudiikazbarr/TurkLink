@@ -103,9 +103,13 @@ Table products {
 }
 
 // 7. RFQs
+// Option A (PO decision N1): importers are individuals. buyer_user_id is the
+// importer; buyer_company_id is kept for older rows and importers that have
+// a company (products migration 0001).
 Table rfqs {
   id bigint [pk, increment]
-  buyer_company_id bigint [not null]
+  buyer_company_id bigint
+  buyer_user_id bigint
   description text
   status varchar(20) [not null, default: 'pending']
   created_at timestamptz [not null, default: `now()`]
@@ -114,6 +118,10 @@ Table rfqs {
   quantity integer [not null]
   target_price numeric(12,2)
 
+  indexes {
+    buyer_user_id
+  }
+
   checks {
     `quantity > 0`
     `status IN ('pending', 'offers_received', 'pending_review', 'accepted', 'closed')`
@@ -121,14 +129,26 @@ Table rfqs {
 }
 
 // 8. Conversations
+// importer_user_id is the importer (Option A); importer_company_id is kept
+// for older rows. The two read markers hold the newest message id each side
+// has seen (unread counts, PO decision N10); neither is shown to the other
+// side.
 Table conversations {
   id bigint [pk, increment]
-  importer_company_id bigint [not null]
+  importer_company_id bigint
+  importer_user_id bigint
   exporter_company_id bigint [not null]
   rfq_id bigint
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
   product_id bigint
+  importer_last_read_message_id bigint
+  exporter_last_read_message_id bigint
+
+  indexes {
+    (importer_user_id, exporter_company_id)
+    exporter_company_id
+  }
 
   checks {
     `importer_company_id <> exporter_company_id`
@@ -139,9 +159,14 @@ Table conversations {
 Table messages {
   id bigint [pk, increment]
   conversation_id bigint [not null]
-  sender_company_id bigint [not null]
+  sender_company_id bigint [note: 'set for exporters, and for importers that have a company']
+  sender_user_id bigint
   message_text text
   created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (conversation_id, id)
+  }
 }
 
 // 10. Message Attachments
@@ -159,13 +184,14 @@ Table message_attachments {
 
 // 11. Conversation Attachment Previews
 // Files saved as previews only (JN-81, Product Owner decision: preview-only,
-// saving in Supabase allowed). A preview belongs to the uploader's company,
+// saving in Supabase allowed). A preview belongs to its uploader (user),
 // is not linked to any message and is never shown to the other participant.
 // The file is in the private Supabase Storage bucket chat-attachments.
 Table conversation_attachment_previews {
   id bigint [pk, increment]
   conversation_id bigint [not null]
-  uploader_company_id bigint [not null]
+  uploader_company_id bigint
+  uploader_user_id bigint [not null]
   file_name varchar(255) [not null]
   storage_path text [not null, unique]
   file_type varchar(100) [not null, note: 'application/pdf, image/jpeg or image/png']
@@ -173,7 +199,7 @@ Table conversation_attachment_previews {
   created_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (conversation_id, uploader_company_id)
+    (conversation_id, uploader_user_id)
   }
 }
 
@@ -190,17 +216,21 @@ Ref: products.category_id > categories.id [delete: restrict]
 Ref: products.exporter_id > accounts_user.id
 
 Ref: rfqs.buyer_company_id > companies.id
+Ref: rfqs.buyer_user_id > accounts_user.id
 Ref: rfqs.product_id > products.id
 
 Ref: conversations.importer_company_id > companies.id
+Ref: conversations.importer_user_id > accounts_user.id
 Ref: conversations.exporter_company_id > companies.id
 Ref: conversations.rfq_id > rfqs.id [delete: set null]
 Ref: conversations.product_id > products.id [delete: set null]
 
 Ref: messages.conversation_id > conversations.id [delete: cascade]
 Ref: messages.sender_company_id > companies.id
+Ref: messages.sender_user_id > accounts_user.id
 
 Ref: message_attachments.message_id > messages.id [delete: cascade]
 
 Ref: conversation_attachment_previews.conversation_id > conversations.id [delete: cascade]
 Ref: conversation_attachment_previews.uploader_company_id > companies.id [delete: cascade]
+Ref: conversation_attachment_previews.uploader_user_id > accounts_user.id [delete: cascade]

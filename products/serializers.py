@@ -22,6 +22,12 @@ from .models import (
     RFQ
 )
 from .storage import get_storage_bucket
+from .participants import (
+    conversation_importer,
+    exporter_display_name,
+    importer_display_name,
+    is_exporter_message,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -372,8 +378,8 @@ PRICE_REQUEST_QUANTITY_MAX = 2147483647
 class PriceRequestCreateSerializer(serializers.ModelSerializer):
     """Input and response for an Importer submitting one Price Request.
 
-    The Importer's company and the "pending" status are set by the view,
-    never by the client.
+    The Importer (the signed-in user) and the "pending" status are set by
+    the view, never by the client.
     """
 
     product_id = serializers.PrimaryKeyRelatedField(
@@ -426,7 +432,8 @@ class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
         read_only=True
     )
     # Product Owner decision (JN-51): show the Importer's name, but not
-    # their company details, which are outside the MVP scope.
+    # their company details, which are outside the MVP scope. The name is
+    # the registered Full Name, never the e-mail address.
     importer_name = serializers.SerializerMethodField()
     message = serializers.CharField(source='description', read_only=True)
     requested_at = serializers.DateTimeField(source='created_at', read_only=True)
@@ -448,10 +455,15 @@ class ReceivedPriceRequestSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_importer_name(self, obj):
-        try:
-            return obj.buyer_company.profile.full_name
-        except ObjectDoesNotExist:
-            return None
+        buyer = obj.buyer
+
+        if buyer is None:
+            try:
+                buyer = obj.buyer_company.profile.user
+            except (AttributeError, ObjectDoesNotExist):
+                buyer = None
+
+        return importer_display_name(buyer)
 
 
 User = get_user_model()
@@ -481,7 +493,10 @@ class ConversationCreateSerializer(serializers.Serializer):
 
 
 class ConversationSerializer(serializers.ModelSerializer):
-    importer_company_id = serializers.IntegerField(read_only=True)
+    """A started conversation (POST /api/v1/conversations/). importer_id
+    is the importer's user id (importers are individuals, Option A)."""
+
+    importer_id = serializers.SerializerMethodField()
     exporter_company_id = serializers.IntegerField(read_only=True)
     product_id = serializers.IntegerField(read_only=True)
 
@@ -489,7 +504,7 @@ class ConversationSerializer(serializers.ModelSerializer):
         model = Conversation
         fields = [
             'id',
-            'importer_company_id',
+            'importer_id',
             'exporter_company_id',
             'product_id',
             'created_at',
@@ -497,30 +512,91 @@ class ConversationSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def get_importer_id(self, obj):
+        importer = conversation_importer(obj)
+        return importer.id if importer else None
+
+
+class ConversationListItemSerializer(serializers.ModelSerializer):
+    """One conversation in the signed-in user's list (GET
+    /api/v1/conversations/). Product Owner decision E3: the other side's
+    name, the product name when there is one, and the last activity; no
+    message preview. unread_count is the user's own count only."""
+
+    counterpart_name = serializers.SerializerMethodField()
+    counterpart_role = serializers.SerializerMethodField()
+    product_id = serializers.IntegerField(read_only=True)
+    product_name = serializers.SerializerMethodField()
+    last_activity_at = serializers.DateTimeField(
+        source='updated_at',
+        read_only=True
+    )
+    unread_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Conversation
+        fields = [
+            'id',
+            'counterpart_name',
+            'counterpart_role',
+            'product_id',
+            'product_name',
+            'last_activity_at',
+            'unread_count',
+        ]
+        read_only_fields = fields
+
+    def viewer_is_importer(self):
+        return self.context['user'].role == 'importer'
+
+    def get_counterpart_name(self, obj):
+        if self.viewer_is_importer():
+            return exporter_display_name(obj)
+        return importer_display_name(conversation_importer(obj))
+
+    def get_counterpart_role(self, obj):
+        return 'exporter' if self.viewer_is_importer() else 'importer'
+
+    def get_product_name(self, obj):
+        return obj.product.name if obj.product_id and obj.product else None
+
+
+class ConversationReadSerializer(serializers.Serializer):
+    """Body of POST /api/v1/conversations/{id}/read/: the last message the
+    user has seen. It must be a message of this conversation."""
+
+    last_read_message_id = serializers.IntegerField(
+        min_value=1,
+        max_value=PRODUCT_ID_MAX
+    )
+
+    def validate_last_read_message_id(self, value):
+        conversation = self.context['conversation']
+
+        if not conversation.messages.filter(id=value).exists():
+            raise serializers.ValidationError(
+                "This message is not in the conversation."
+            )
+
+        return value
+
 
 class MessageSerializer(serializers.ModelSerializer):
     """A message in a conversation
     (GET/POST /api/v1/conversations/{conversation_id}/messages/,
     API_CONTRACTS.md 9.3 and 9.4).
 
-    The fields are the message information in JN-67 (4.2). The sender is
-    the participant's company; sender_role (importer or exporter) tells
-    sent and received messages apart.
+    The fields are the message information in JN-67 (4.2). sender_role
+    (importer or exporter) tells sent and received messages apart.
+    sender_name is the exporter's company name, or the importer's
+    registered Full Name (never the e-mail). sender_id is the sender's user
+    id. The view passes the conversation in the context.
     """
 
     conversation_id = serializers.IntegerField(read_only=True)
-    sender_id = serializers.IntegerField(
-        source="sender_company_id",
-        read_only=True
-    )
-    sender_name = serializers.CharField(
-        source="sender_company.company_name",
-        read_only=True
-    )
-    sender_role = serializers.CharField(
-        source="sender_company.profile.role",
-        read_only=True
-    )
+    sender_id = serializers.SerializerMethodField()
+    sender_name = serializers.SerializerMethodField()
+    sender_role = serializers.SerializerMethodField()
     sent_at = serializers.DateTimeField(source="created_at", read_only=True)
 
     class Meta:
@@ -535,6 +611,33 @@ class MessageSerializer(serializers.ModelSerializer):
             "sent_at",
         )
         read_only_fields = fields
+
+    def from_exporter(self, message):
+        return is_exporter_message(message, self.context["conversation"])
+
+    def get_sender_role(self, message):
+        return "exporter" if self.from_exporter(message) else "importer"
+
+    def get_sender_name(self, message):
+        conversation = self.context["conversation"]
+
+        if self.from_exporter(message):
+            return exporter_display_name(conversation)
+
+        return importer_display_name(conversation_importer(conversation))
+
+    def get_sender_id(self, message):
+        if message.sender_user_id:
+            return message.sender_user_id
+
+        if message.sender_company_id:
+            try:
+                return message.sender_company.profile.user_id
+            except ObjectDoesNotExist:
+                return None
+
+        importer = conversation_importer(self.context["conversation"])
+        return importer.id if importer else None
 
 
 # Product Owner decision: a text message is at most 1024 characters,
@@ -622,7 +725,8 @@ class AttachmentPreviewUploadSerializer(serializers.Serializer):
 class AttachmentPreviewSerializer(serializers.ModelSerializer):
     """A saved preview, returned only to its uploader in the upload
     response. url is a signed URL that works for a limited time (null
-    when it could not be created); storage_path is never returned."""
+    when it could not be created). storage_path is never returned as a
+    field, but Supabase signed URLs contain it (API_CONTRACTS.md 10.1)."""
 
     conversation_id = serializers.IntegerField(read_only=True)
     url = serializers.SerializerMethodField()

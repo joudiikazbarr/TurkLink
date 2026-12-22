@@ -161,3 +161,28 @@ export function getMessageDateTime(value) {
   const date = parseMessageTime(value)
   return date ? date.toISOString() : ''
 }
+
+// Messages shown on screen are read (PO decision N10). The newest loaded
+// message id moves the user's own read marker; a failure only leaves the
+// count as it was, so the chat keeps working.
+export function markShownMessagesRead(
+  conversationId,
+  loadedMessages,
+  lastMarkedRead,
+  { markRead, onMarked },
+) {
+  const newestId = Array.isArray(loadedMessages)
+    ? loadedMessages.reduce(
+      (max, message) => (Number.isSafeInteger(message?.id) && message.id > max ? message.id : max),
+      0,
+    )
+    : 0
+  if (!conversationId || newestId <= lastMarkedRead.current) return null
+
+  lastMarkedRead.current = newestId
+  return markRead(conversationId, newestId)
+    .then(() => onMarked?.())
+    .catch(() => {
+      lastMarkedRead.current = 0
+    })
+}

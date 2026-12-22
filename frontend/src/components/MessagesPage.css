@@ -1,0 +1,100 @@
+.messages-page {
+  display: grid;
+  gap: 16px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+.messages-page__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.messages-page__header h1 {
+  margin: 0;
+  color: #101820;
+  font-size: 26px;
+}
+.messages-page__header p {
+  margin: 6px 0 0;
+  color: #667085;
+  font-size: 14px;
+}
+.messages-page__state {
+  padding: 28px;
+  color: #667085;
+  text-align: center;
+}
+.messages-page__state p { margin: 0; }
+.messages-page__list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.messages-page__item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid #eaecf0;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.messages-page__item:hover { border-color: #f2b8c2; }
+.messages-page__item:focus-visible { outline: 2px solid rgba(197, 31, 56, .55); outline-offset: 2px; }
+.messages-page__item--unread { border-left: 3px solid #c52a42; }
+.messages-page__avatar {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff1f3;
+  color: #a51d35;
+  font-weight: 700;
+}
+.messages-page__copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+.messages-page__copy strong,
+.messages-page__copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.messages-page__copy strong { color: #101820; font-size: 15px; }
+.messages-page__copy span { color: #667085; font-size: 13px; }
+.messages-page__meta {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  color: #667085;
+  font-size: 12px;
+}
+.messages-page__unread {
+  min-width: 23px;
+  height: 23px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #c52a42;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .messages-page__header { align-items: stretch; flex-direction: column; }
+  .messages-page__item { padding: 14px; }
+}

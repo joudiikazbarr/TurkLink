@@ -266,23 +266,39 @@ class SubmitPriceRequestTests(PriceRequestTestCase):
 
         self.assertFalse(RFQ.objects.exists())
 
-    def test_importer_without_company_is_rejected(self):
-        # This user has no profile at all.
+    def test_individual_importer_submits_a_price_request(self):
+        # Option A: an importer registered as an individual (no profile,
+        # no company) can submit price requests.
         response = self.submit(self.importer_without_company)
 
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data['detail'], 'Importer company was not found.')
-        self.assertFalse(RFQ.objects.exists())
+        self.assertEqual(response.status_code, 201)
+        price_request = RFQ.objects.get(id=response.data['id'])
+        self.assertEqual(price_request.buyer, self.importer_without_company)
+        self.assertIsNone(price_request.buyer_company)
+        self.assertEqual(price_request.status, 'pending')
 
-    def test_importer_with_profile_but_no_company_is_rejected(self):
+    def test_client_cannot_choose_the_buyer(self):
+        response = self.submit(
+            self.importer_without_company,
+            buyer=self.importer.id,
+            buyer_user_id=self.importer.id,
+            buyer_company=self.importer.profile.company.id,
+        )
+
+        price_request = RFQ.objects.get(id=response.data['id'])
+        self.assertEqual(price_request.buyer, self.importer_without_company)
+        self.assertIsNone(price_request.buyer_company)
+
+    def test_importer_with_profile_but_no_company_submits(self):
         user = make_user('profile-only@example.com', 'importer')
         Profile.objects.create(user=user, full_name='Profile Only', role='importer')
 
         response = self.submit(user)
 
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data['detail'], 'Importer company was not found.')
-        self.assertFalse(RFQ.objects.exists())
+        self.assertEqual(response.status_code, 201)
+        price_request = RFQ.objects.get(id=response.data['id'])
+        self.assertEqual(price_request.buyer, user)
+        self.assertIsNone(price_request.buyer_company)
 
     def test_exporter_cannot_submit_a_price_request(self):
         response = self.submit(self.exporter)
@@ -396,7 +412,7 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
         self.assertEqual(item['status'], 'pending')
         self.assertIsNotNone(item['requested_at'])
 
-    def test_missing_full_name_is_returned_as_null(self):
+    def test_missing_full_name_is_shown_as_importer_never_the_email(self):
         profile = self.other_importer.profile
         profile.full_name = None
         profile.save(update_fields=['full_name'])
@@ -404,8 +420,9 @@ class ReceivedPriceRequestsTests(PriceRequestTestCase):
         response = self.get_received(self.exporter)
         item = next(i for i in response.data if i['id'] == self.newer.id)
 
-        self.assertIsNone(item['importer_name'])
+        self.assertEqual(item['importer_name'], 'Importer')
         self.assertNotIn('importer_company', item)
+        self.assertNotIn(self.other_importer.email, str(response.data))
 
     def test_importer_company_details_are_not_returned(self):
         # Product Owner decision (JN-51): the Importer's name is shown,

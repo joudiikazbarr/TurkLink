@@ -6,6 +6,14 @@ was reviewed against the merged JN-81 code on `main` and tested on local
 throwaway databases only. Production verification is postponed until the end
 of the TurkLink project.
 
+**Superseded for the table and the bucket:** products migration
+`0001_individual_importers_and_unread_counts` creates the
+`conversation_attachment_previews` table (owned by the uploader user) and
+the private `chat-attachments` bucket during the Render deploy. See
+`deploy/individual-importers/README.md`. Do not run
+`02-create-table.sql` by hand as well. The checks in
+`prod_attachment_checks.py` still apply after that deploy.
+
 Points to keep in mind:
 
 - PR #81 (backend) and PR #86 (chat page) are already merged and live, so

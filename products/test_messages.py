@@ -43,12 +43,14 @@ def create_unmanaged_tables():
                     editor.execute(CONVERSATION_TABLE_CHECK)
 
 
-def make_member(email, role, company_name):
+def make_member(email, role, company_name, full_name=''):
+    # Registration saves the Full Name in first_name.
     user = User.objects.create_user(
         username=email,
         email=email,
         password='unused-in-these-tests',
         role=role,
+        first_name=full_name,
     )
     profile = Profile.objects.create(user=user, role=role)
     company = Company.objects.create(profile=profile, company_name=company_name)
@@ -80,7 +82,8 @@ class MessagingTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.importer, cls.importer_company = make_member(
-            'importer@example.com', 'importer', 'Marmara Home Imports'
+            'importer@example.com', 'importer', 'Marmara Home Imports',
+            full_name='Aylin Demir',
         )
         cls.exporter, cls.exporter_company = make_member(
             'exporter@example.com', 'exporter', 'Anatolia Textiles'
@@ -162,12 +165,15 @@ class RetrieveMessagesTests(MessagingTestCase):
             'id': self.hello.id,
             'conversation_id': self.conversation.id,
             'message_text': 'Hello',
-            'sender_id': self.importer_company.id,
-            'sender_name': 'Marmara Home Imports',
+            'sender_id': self.importer.id,
+            # An importer is shown by their Full Name (Option A, PO R3),
+            # also in conversations saved before Option A, by company.
+            'sender_name': 'Aylin Demir',
             'sender_role': 'importer',
         })
-        # The sender role tells sent and received messages apart.
-        self.assertEqual(reply['sender_id'], self.exporter_company.id)
+        # The sender role tells sent and received messages apart. sender_id
+        # is the sender's user id.
+        self.assertEqual(reply['sender_id'], self.exporter.id)
         self.assertEqual(reply['sender_name'], 'Anatolia Textiles')
         self.assertEqual(reply['sender_role'], 'exporter')
 
@@ -247,11 +253,13 @@ class SendMessageTests(MessagingTestCase):
             'id': message.id,
             'conversation_id': self.conversation.id,
             'message_text': 'Can you send a quote?',
-            'sender_id': self.importer_company.id,
-            'sender_name': 'Marmara Home Imports',
+            'sender_id': self.importer.id,
+            'sender_name': 'Aylin Demir',
             'sender_role': 'importer',
         })
         self.assertEqual(message.conversation_id, self.conversation.id)
+        self.assertEqual(message.sender_user_id, self.importer.id)
+        # An importer who has a company keeps it on the message too.
         self.assertEqual(message.sender_company_id, self.importer_company.id)
 
     def test_exporter_replies_in_the_conversation(self):
@@ -260,8 +268,12 @@ class SendMessageTests(MessagingTestCase):
         )
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.json()['sender_id'], self.exporter_company.id)
+        self.assertEqual(response.json()['sender_id'], self.exporter.id)
         self.assertEqual(response.json()['sender_role'], 'exporter')
+        self.assertEqual(response.json()['sender_name'], 'Anatolia Textiles')
+        message = Message.objects.get(id=response.json()['id'])
+        self.assertEqual(message.sender_user_id, self.exporter.id)
+        self.assertEqual(message.sender_company_id, self.exporter_company.id)
 
     def test_sent_message_is_saved_and_received_by_the_other_participant(self):
         sent = self.send(
@@ -470,9 +482,7 @@ class StartConversationThenMessageTests(MessagingTestCase):
 
         self.assertEqual(started.status_code, 201)
         conversation_id = started.json()['id']
-        self.assertEqual(
-            started.json()['importer_company_id'], self.other_importer_company.id
-        )
+        self.assertEqual(started.json()['importer_id'], self.other_importer.id)
         self.assertEqual(
             started.json()['exporter_company_id'], self.other_exporter_company.id
         )

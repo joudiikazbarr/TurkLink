@@ -98,5 +98,5 @@ Backend runtime tests could not be executed due to environment limitations:
 
 - No isolated test database is available.
 
-- The current database configuration points to the
+- The current database configuration points to the team's Supabase environment. It was intentionally not accessed to avoid affecting real project data.
 

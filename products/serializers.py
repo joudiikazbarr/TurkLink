@@ -725,7 +725,8 @@ class AttachmentPreviewUploadSerializer(serializers.Serializer):
 class AttachmentPreviewSerializer(serializers.ModelSerializer):
     """A saved preview, returned only to its uploader in the upload
     response. url is a signed URL that works for a limited time (null
-    when it could not be created); storage_path is never returned."""
+    when it could not be created). storage_path is never returned as a
+    field, but Supabase signed URLs contain it (API_CONTRACTS.md 10.1)."""
 
     conversation_id = serializers.IntegerField(read_only=True)
     url = serializers.SerializerMethodField()

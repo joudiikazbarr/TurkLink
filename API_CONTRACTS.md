@@ -554,12 +554,21 @@ conversation that does not exist.
 }
 ```
 
--   `url` is a signed URL for the file that works for one hour. It is
-    `null` when the link cannot be created. The storage path is never
-    returned.
+-   `url` is a signed URL for the file that works for up to one hour
+    (3600 seconds). It is `null` when the link cannot be created.
+-   **Storage path:** the file's storage path is not returned as a
+    separate field. It is, however, visible inside the signed URL, as in
+    every Supabase signed URL
+    (`.../storage/v1/object/sign/chat-attachments/conversations/{conversation_id}/{uploader_user_id}/{random name}.{ext}?token=...`).
+    The path contains only the conversation id, the uploader's own user
+    id and a random file name. It does not open the file: the bucket is
+    private and a valid token is needed.
 -   **A signed URL is a bearer link:** anyone who has it can open the
-    file until it expires. It is returned only in the uploader's own
-    upload response, but it is not technically limited to the uploader.
+    file until it expires, up to one hour. It is returned only in the
+    uploader's own upload response, but it is not technically limited to
+    the uploader, so it should not be shared, stored or logged.
+-   The response never contains the Supabase Secret Key, also when an
+    error occurs.
 -   There is no endpoint that lists or returns saved previews later.
 
 **Error responses:**

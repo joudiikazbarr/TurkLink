@@ -13,6 +13,7 @@ never called.
 import io
 from unittest import mock
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, transaction
 from django.test import override_settings
@@ -578,3 +579,160 @@ class PreviewFailureTests(AttachmentTestCase):
 
         self.assertEqual(response.status_code, 500)
         self.assertNothingKept()
+
+
+class RealisticSignedUrlStorage(FakeStorage):
+    """Signed URLs in Supabase's real form: the bucket and the storage path
+    are part of the URL, followed by a per-file token."""
+
+    def create_signed_urls(self, paths, expires_in):
+        self.sign_calls.append((list(paths), expires_in))
+        return [
+            {
+                'error': None,
+                'path': path,
+                'signedURL': (
+                    'https://test-project.supabase.co/storage/v1/object/sign/'
+                    f'chat-attachments/{path}?token=eyJhbGciOiJIUzI1NiJ9.test'
+                ),
+            }
+            for path in paths
+        ]
+
+
+class SecretKeyNeverReturnedTests(AttachmentTestCase):
+    """The Supabase Secret Key's value appears in no attachment upload
+    response: not in the body and not in the headers, whatever the outcome.
+    The storage and database errors below even carry the key in their
+    message, to show that error text is never sent to the client."""
+
+    def setUp(self):
+        super().setUp()
+        self.secret = settings.SUPABASE_SECRET_KEY
+        self.assertTrue(self.secret)
+        self.storage = RealisticSignedUrlStorage()
+        patcher = mock.patch(
+            'products.storage.create_client', return_value=self.storage
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def assertNoSecret(self, response):
+        self.assertNotIn(self.secret.encode(), response.content)
+        for header, value in response.items():
+            self.assertNotIn(self.secret, f'{header}: {value}')
+
+    def leaking_error(self):
+        return RuntimeError(f'Storage refused the request for key {self.secret}')
+
+    def test_successful_upload(self):
+        response = self.upload(self.importer, {'file': upload('a.pdf', PDF)})
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.json()['url'])
+        self.assertNoSecret(response)
+
+    def test_storage_path_is_only_inside_the_signed_url(self):
+        # API_CONTRACTS.md 10.1: no field returns the path, but a Supabase
+        # signed URL contains it.
+        response = self.upload(self.importer, {'file': upload('a.pdf', PDF)})
+        body = response.json()
+        preview = ConversationAttachmentPreview.objects.get(id=body['id'])
+
+        self.assertIn(preview.storage_path, body['url'])
+        self.assertEqual(
+            [key for key, value in body.items()
+             if preview.storage_path in str(value)],
+            ['url'],
+        )
+        self.assertEqual(self.storage.sign_calls[0][1], 3600)
+
+    def test_validation_errors(self):
+        for name, data in (
+            ('no file', {}),
+            ('unsupported type', {'file': upload('a.exe', b'MZ')}),
+            ('empty file', {'file': upload('a.pdf', b'')}),
+            ('over 5 MB', {'file': upload('a.pdf', PDF.ljust(MAX_SIZE + 1, b' '))}),
+            ('content mismatch', {'file': upload('a.png', PDF)}),
+            ('two files', {'file': [upload('a.pdf', PDF), upload('b.pdf', PDF)]}),
+        ):
+            with self.subTest(case=name):
+                response = self.upload(self.importer, data)
+
+                self.assertEqual(response.status_code, 400)
+                self.assertNoSecret(response)
+
+    def test_access_errors(self):
+        signed_out = APIClient().post(
+            attachments_url(self.conversation.id),
+            {'file': upload('a.pdf', PDF)}, format='multipart',
+        )
+        no_csrf_client = APIClient(enforce_csrf_checks=True)
+        no_csrf_client.force_login(self.importer)
+        no_csrf = no_csrf_client.post(
+            attachments_url(self.conversation.id),
+            {'file': upload('a.pdf', PDF)}, format='multipart',
+        )
+        not_participant = self.upload(
+            self.other_importer, {'file': upload('a.pdf', PDF)}
+        )
+        self.client.force_login(self.importer)
+        unknown = self.client.post(
+            attachments_url(999999), {'file': upload('a.pdf', PDF)},
+            format='multipart',
+        )
+        json_body = self.client.post(
+            attachments_url(self.conversation.id), {'file': 'a.pdf'},
+            format='json',
+        )
+
+        for name, response, code in (
+            ('signed out', signed_out, 403),
+            ('no CSRF token', no_csrf, 403),
+            ('not a participant', not_participant, 404),
+            ('unknown conversation', unknown, 404),
+            ('JSON body', json_body, 415),
+        ):
+            with self.subTest(case=name):
+                self.assertEqual(response.status_code, code)
+                self.assertNoSecret(response)
+
+    def test_storage_upload_error(self):
+        with mock.patch.object(
+            self.storage, 'upload', side_effect=self.leaking_error()
+        ), self.assertLogs('products.views', 'ERROR'):
+            response = self.upload(self.importer, {'file': upload('a.pdf', PDF)})
+
+        self.assertEqual(response.status_code, 500)
+        self.assertNoSecret(response)
+
+    def test_database_error(self):
+        with mock.patch.object(
+            ConversationAttachmentPreview.objects, 'create',
+            side_effect=self.leaking_error(),
+        ), self.assertLogs('products.views', 'ERROR'):
+            response = self.upload(self.importer, {'file': upload('a.pdf', PDF)})
+
+        self.assertEqual(response.status_code, 500)
+        self.assertNoSecret(response)
+
+    def test_signed_url_error(self):
+        with mock.patch.object(
+            self.storage, 'create_signed_urls', side_effect=self.leaking_error()
+        ), self.assertLogs('products.storage', 'ERROR'):
+            response = self.upload(self.importer, {'file': upload('a.pdf', PDF)})
+
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(response.json()['url'])
+        self.assertNoSecret(response)
+
+    def test_missing_preview_table(self):
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(f'DROP TABLE {PREVIEW_TABLE}')
+
+            with self.assertLogs('products.views', 'ERROR'):
+                response = self.upload(self.importer, {'file': upload('a.pdf', PDF)})
+
+            self.assertEqual(response.status_code, 503)
+            self.assertNoSecret(response)

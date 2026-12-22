@@ -183,7 +183,7 @@ To be agreed with the Backend team:
 
 - Only conversation participants can upload; anyone else gets 404.
 - A saved preview is returned only in its uploader's upload response. There is no endpoint that lists saved previews or returns them later.
-- The bucket is private. The storage path is never returned, and no public URL is created.
+- The bucket is private. The storage path is not returned as a field (it is visible inside the signed URL; see API_CONTRACTS.md 10.1), and no public URL is created.
 - **A signed URL is a bearer link:** anyone who has it can open the file until it expires (one hour). It is given only to the uploader, but it is not technically limited to the uploader.
 
 ### 10.4 Answers to the open questions (section 9)

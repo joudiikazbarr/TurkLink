@@ -25,6 +25,8 @@ notes any page or operation that is clearly slow.
         `vite preview` at `127.0.0.1:5173`.
     -   Backend: Django under gunicorn with 2 workers, as on Render, at
         `127.0.0.1:8000`.
+    -   Django's DEBUG setting was on locally; on Render it is off. The
+        effect of this difference was not measured.
     -   Database: a local PostgreSQL test database.
     -   Product image storage (Supabase Storage) was not configured, and
         no product had an image.

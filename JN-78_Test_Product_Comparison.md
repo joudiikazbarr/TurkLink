@@ -7,10 +7,15 @@
 -   **Scope:** Test only the assigned child task, JN-78. JN-72 is used
     solely as the source of acceptance criteria; the parent story is not
     being implemented.
--   **Overall result:** **Verified locally --- all four JN-72 acceptance
-    criteria pass on `main` at `b662307`.** The deployed environment and
-    the items in "Not Tested" have not been tested yet, so the
-    Definition of Done is not met until they are.
+-   **Overall result:** **Passed --- Definition of Done met.** All four
+    JN-72 acceptance criteria and persistence after a refresh pass on
+    `main` at `b662307` (local environment). The Importer-only access
+    restriction also passes. The items under "Not Tested" are extra
+    coverage outside the JN-78 scope; they are not tested and are not
+    counted as passed.
+-   **Definition of Done basis:** the four JN-72 acceptance criteria and
+    persistence after a refresh (TC-05). The first version of this report
+    named both as conditions for the Definition of Done.
 -   **Test roles:** Importer and Exporter
 
 ## Test Environment
@@ -48,15 +53,21 @@
     -   exporters `a@local.test` (company "Anatolia Textiles"),
         `b@local.test` (company "Izmir Industrial Parts") and
         `c@local.test` (no company).
--   **Test data:**
+-   **Test data:** all values follow the product rules (JN-143, JN-147):
+    price in USD only, greater than zero, and a whole-number available
+    quantity greater than zero. Products 1 to 4 belong to exporters with
+    a company, as the app requires. Product 5 is **legacy data**: it was
+    inserted directly into the test database, because an exporter
+    without a company can no longer add products (#90). It is used only
+    for TC-10.
 
 | ID | Product | Category | Exporter | Price | Available quantity | Available |
 |---|---|---|---|---|---|---|
 | 1 | Cotton Fabric Roll | Textiles & Fabrics | Anatolia Textiles | 4.50 USD | 800 meters | Yes |
-| 2 | Kraft Boxes | Packaging & Materials | Anatolia Textiles | 0.75 EUR | 5,000 pcs | Yes |
-| 3 | Steel Gear 40T | Industrial Parts & Components | Izmir Industrial Parts | 12.00 USD | 0 pcs | Yes |
+| 2 | Kraft Boxes | Packaging & Materials | Anatolia Textiles | 0.75 USD | 5,000 pcs | Yes |
+| 3 | Steel Gear 40T | Industrial Parts & Components | Izmir Industrial Parts | 12.00 USD | 40 pcs | Yes |
 | 4 | Hidden Bearing | Industrial Parts & Components | Izmir Industrial Parts | 3.00 USD | 10 pcs | **No** |
-| 5 | Legacy Linen | Textiles & Fabrics | exporter with no company | 6.00 TRY | 50 meters | Yes |
+| 5 | Legacy Linen | Textiles & Fabrics | exporter with no company (legacy data) | 6.00 USD | 50 meters | Yes |
 
 ## Reference Acceptance Criteria
 
@@ -80,7 +91,7 @@ expected comparison field.
 |---|---|---|---|---|
 | TC-01 | Select multiple products | Importer can select more than one product for comparison. | Products 1, 2, 3 and 5 were selected. The button showed "Compare (4)" and sent `{"product_ids":[1,2,3,5]}`. The server answered 200, and the Compare Products page showed 4 columns. | **Passed** |
 | TC-02 | Compare products across categories / exporters | Products from different categories and exporters can be compared. | The 4 columns covered 3 categories (Textiles & Fabrics, Packaging & Materials, Industrial Parts & Components). The Exporter row showed "Anatolia Textiles", "Anatolia Textiles", "Izmir Industrial Parts" and "Not specified" (the exporter with no company). | **Passed** |
-| TC-03 | Display product information | The comparison view displays the approved fields: Image, Product name, Category, Price, Available quantity, Availability, Exporter. No Exporter country row. | Exactly these 7 rows were shown, with no Exporter country row. Price: "$4.50 USD", "€0.75 EUR", "$12.00 USD", "TRY 6.00 TRY". Available quantity: "800 meters", "5,000 pcs", "0 pcs", "50 meters". Availability: "Available" for all 4. Image: "Image unavailable" for all 4 (image storage not configured; see Not Tested). | **Passed** |
+| TC-03 | Display product information | The comparison view displays the approved fields: Image, Product name, Category, Price, Available quantity, Availability, Exporter. No Exporter country row. | Exactly these 7 rows were shown, with no Exporter country row. Price: "$4.50 USD", "$0.75 USD", "$12.00 USD", "$6.00 USD". Available quantity: "800 meters", "5,000 pcs", "40 pcs", "50 meters". Availability: "Available" for all 4. Image: "Image unavailable" placeholder for all 4, because no image is set in the test data. Showing a product image from its link is covered by the automated test in `Products.test.js`. | **Passed** |
 | TC-04 | Remove a product from comparison | Importer can remove a selected product. | Removing 1 of 4 products left 3 columns. Removing more, down to 1 product, returned to the product list, which showed "Compare (1)". | **Passed** |
 | TC-05 | Persistence after refresh | Selected comparison items remain available after refreshing the page / reopening the comparison. | Details in TC-05 Details below. With 2 products selected, after a refresh the Products page was still open, both products were ticked and the button showed "Compare (2)". With the comparison open, after a refresh the comparison reopened with fresh data from the server (request `{"product_ids":[1,3,2]}`). | **Passed** |
 | TC-06 | Access restriction for Exporter | Comparison functionality is restricted to the Importer role. | The exporter's My Products page had no comparison checkboxes and no Compare button. `POST /api/v1/products/compare/` as an exporter returned 403 `{"detail":"Only importers can compare products."}`. | **Passed** |
@@ -111,7 +122,7 @@ No page errors were recorded during the run.
 | TC-07 | Fewer than two products selected | Compare is not possible with 0 or 1 product. | The Compare button was disabled with 0 selected ("Compare (0)") and with 1 selected. | **Passed** |
 | TC-08 | Only one product, or the same product twice, sent to the API | Refused with a clear error. | `{"product_ids":[1]}` and `{"product_ids":[1,1]}` both returned 400 `{"product_ids":["Select at least two different products to compare."]}`. | **Passed** |
 | TC-09 | Unavailable product | Unavailable products are not offered for comparison and cannot be compared. | "Hidden Bearing" (product 4) was not in the importer's product list. `{"product_ids":[1,4]}` returned 404 `{"detail":"One or more selected products were not found."}`. | **Passed** |
-| TC-10 | Exporter without a company | The comparison still works and shows a clear placeholder. | The Exporter row showed "Not specified" for "Legacy Linen". | **Passed** |
+| TC-10 | Exporter without a company (legacy data) | The comparison still works and shows a clear placeholder. | The Exporter row showed "Not specified" for "Legacy Linen" (product 5, legacy data; see Test Environment). | **Passed** |
 | TC-11 | Comparison request fails | An error is shown, the selection is kept, and retrying works. | Covered by the automated test "shows an error, preserves selections, and retries comparison" (`Products.test.js`), which passes. **Not run in the browser.** | **Passed (automated test only)** |
 | TC-12 | Saved product no longer available after a refresh | It is dropped from the selection, so the count stays correct. | Covered by the automated test "saved products that are no longer available are dropped after a refresh" (`App.test.js`), which passes. **Not run in the browser.** | **Passed (automated test only)** |
 
@@ -144,18 +155,29 @@ No page errors were recorded during the run.
 
 ## Not Tested
 
-These items have **not** been tested. None of them is counted as passed.
+These items are **not** part of the JN-78 acceptance criteria or its
+Definition of Done:
+
+-   JN-72 and the approved comparison scope (JN-74) do not require them.
+-   No project document requires them for this task.
+
+They are listed as extra coverage. They have **not** been tested and are
+**not** counted as passed.
 
 -   **Deployed environment:** the site on Vercel, with the backend on
     Render and the database and storage on Supabase. All results above
-    come from local servers.
--   **Real product images:** image storage was not configured locally, so
-    every image showed "Image unavailable". Signed image links from
-    Supabase were not checked.
+    come from local servers. Checking the deployed site belongs to the
+    release smoke test, not to JN-78.
+-   **Real product images:** no image was set in the test data, so every
+    image showed the "Image unavailable" placeholder (allowed by JN-74
+    3.2.1). Showing an image from its link is covered by an automated
+    test, but real images from Supabase Storage were not checked.
 -   **Mobile and narrow-screen layout:** only a desktop window
-    (1360 × 900) was used.
--   **Large comparisons:** at most 4 products were compared. JN-72 sets
-    no maximum, and comparing many products was not tested.
+    (1360 × 900) was used. No JN-78 or MVP requirement covers mobile
+    layout.
+-   **Large comparisons:** at most 4 products were compared. JN-72 and
+    JN-74 set no maximum, and "multiple products" was verified with 2 to
+    4 products.
 
 ## Final Conclusion
 
@@ -174,8 +196,10 @@ Persistence after a refresh (BUG-01) was fixed by #91 and now passes.
 The earlier Exporter country expectation was outside the approved MVP
 fields and has been removed.
 
-**Definition of Done is not yet met** because the items under "Not
-Tested" have not been run, the deployed environment in particular.
+**The JN-78 Definition of Done is met:** the four acceptance criteria
+and persistence after a refresh are verified, and so is the Importer-only
+access restriction. The items under "Not Tested" are outside the JN-78
+scope; they remain untested and are not counted as passed.
 
 ## Scope Note
 

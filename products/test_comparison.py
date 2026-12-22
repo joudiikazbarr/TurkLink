@@ -269,12 +269,15 @@ class ProductComparisonTests(UnmanagedTablesTestCase):
             [None, None],
         )
         self.bucket(create_client).create_signed_url.assert_not_called()
+        self.bucket(create_client).create_signed_urls.assert_not_called()
 
     def test_product_image_is_a_signed_url_of_its_image_path(self, create_client):
         bucket = self.bucket(create_client)
-        bucket.create_signed_url.return_value = {
-            'signedURL': 'https://signed.example/boxes'
-        }
+        bucket.create_signed_urls.return_value = [{
+            'path': 'products/boxes.png',
+            'signedURL': 'https://signed.example/boxes',
+            'error': None,
+        }]
         Product.objects.filter(id=self.boxes.id).update(
             image_path='products/boxes.png'
         )
@@ -290,14 +293,16 @@ class ProductComparisonTests(UnmanagedTablesTestCase):
         create_client.return_value.storage.from_.assert_called_with(
             'product-images'
         )
-        bucket.create_signed_url.assert_called_once_with(
-            'products/boxes.png', 3600
+        bucket.create_signed_urls.assert_called_once_with(
+            ['products/boxes.png'], 3600
         )
 
     def test_comparison_image_matches_the_product_list(self, create_client):
-        self.bucket(create_client).create_signed_url.return_value = {
-            'signedURL': 'https://signed.example/boxes'
-        }
+        self.bucket(create_client).create_signed_urls.return_value = [{
+            'path': 'products/boxes.png',
+            'signedURL': 'https://signed.example/boxes',
+            'error': None,
+        }]
         Product.objects.filter(id=self.boxes.id).update(
             image_path='products/boxes.png'
         )
@@ -310,9 +315,10 @@ class ProductComparisonTests(UnmanagedTablesTestCase):
 
         for product in compared:
             self.assertEqual(product['image'], listed[product['id']])
+        self.assertEqual(listed[self.boxes.id], 'https://signed.example/boxes')
 
     def test_image_link_failure_returns_null_image(self, create_client):
-        self.bucket(create_client).create_signed_url.side_effect = (
+        self.bucket(create_client).create_signed_urls.side_effect = (
             RuntimeError('storage down')
         )
         Product.objects.filter(id=self.boxes.id).update(

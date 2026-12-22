@@ -327,9 +327,11 @@ class ProductListViewTests(UnmanagedTablesTestCase):
 
     def test_importer_gets_available_products(self, create_client):
         bucket = create_client.return_value.storage.from_.return_value
-        bucket.create_signed_url.return_value = {
-            'signedURL': 'https://signed.example/boxes'
-        }
+        bucket.create_signed_urls.return_value = [{
+            'path': 'products/boxes.png',
+            'signedURL': 'https://signed.example/boxes',
+            'error': None,
+        }]
         Product.objects.filter(id=self.data['available'].id).update(
             image_path='products/boxes.png'
         )
@@ -371,7 +373,7 @@ class ProductListViewTests(UnmanagedTablesTestCase):
         self, create_client
     ):
         bucket = create_client.return_value.storage.from_.return_value
-        bucket.create_signed_url.side_effect = RuntimeError('storage down')
+        bucket.create_signed_urls.side_effect = RuntimeError('storage down')
         Product.objects.filter(id=self.data['available'].id).update(
             image_path='products/boxes.png'
         )
@@ -387,6 +389,68 @@ class ProductListViewTests(UnmanagedTablesTestCase):
         # The secret key must never appear in the logs.
         self.assertNotIn('sb_secret_fake_value_for_tests', output)
 
+    def test_all_image_links_are_created_in_one_storage_request(
+        self, create_client
+    ):
+        # One request for the whole list, not one per product (JN-123
+        # finding: the list slowed down by about 0.5 s per image).
+        bucket = create_client.return_value.storage.from_.return_value
+        second = Product.objects.create(
+            exporter=self.data['available'].exporter,
+            category=self.data['available'].category,
+            name='Second Boxes',
+            description='Boxes.',
+            price=Decimal('1.00'),
+            currency='USD',
+            available_quantity=10,
+            measurement_unit='pcs',
+            is_available=True,
+            image_path='products/second.png',
+        )
+        Product.objects.filter(id=self.data['available'].id).update(
+            image_path='products/boxes.png'
+        )
+        bucket.create_signed_urls.return_value = [
+            {'path': 'products/boxes.png', 'error': None,
+             'signedURL': 'https://signed.example/boxes'},
+            {'path': 'products/second.png', 'error': None,
+             'signedURL': 'https://signed.example/second'},
+        ]
+        self.client.force_authenticate(self.data['importer'])
+
+        response = self.client.get(self.url)
+
+        images = {p['id']: p['image'] for p in response.json()}
+        self.assertEqual(images[self.data['available'].id],
+                         'https://signed.example/boxes')
+        self.assertEqual(images[second.id], 'https://signed.example/second')
+        bucket.create_signed_urls.assert_called_once_with(
+            ['products/boxes.png', 'products/second.png'], 3600
+        )
+        bucket.create_signed_url.assert_not_called()
+        create_client.assert_called_once()
+
+    def test_one_failed_image_link_leaves_only_that_image_null(
+        self, create_client
+    ):
+        bucket = create_client.return_value.storage.from_.return_value
+        bucket.create_signed_urls.return_value = [{
+            'path': 'products/boxes.png',
+            'error': 'Object not found',
+            'signedURL': None,
+        }]
+        Product.objects.filter(id=self.data['available'].id).update(
+            image_path='products/boxes.png'
+        )
+        self.client.force_authenticate(self.data['importer'])
+
+        with self.assertLogs('products.serializers', 'ERROR') as logs:
+            response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()[0]['image'])
+        self.assertIn('products/boxes.png', '\n'.join(logs.output))
+
     def test_exporter_cannot_browse_products(self, create_client):
         self.client.force_authenticate(self.data['exporter'])
 
@@ -395,6 +459,72 @@ class ProductListViewTests(UnmanagedTablesTestCase):
     def test_signed_out_user_cannot_browse_products(self, create_client):
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
+
+
+@STORAGE_CONFIGURED
+@mock.patch('products.storage.create_client')
+class MyProductsViewTests(UnmanagedTablesTestCase):
+    """GET /api/v1/products/my/: the signed-in exporter's own products,
+    available or not, with their image links created in one request."""
+
+    url = reverse('my-products')
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.data = make_catalogue()
+        other = make_user('other@exporter.example', 'exporter')
+        cls.other_product = Product.objects.create(
+            exporter=other,
+            category=cls.data['category'],
+            name='Other Exporter Boxes',
+            description='Not mine.',
+            price=Decimal('2.00'),
+            currency='USD',
+            available_quantity=3,
+            measurement_unit='pcs',
+            is_available=True,
+            image_path='products/other.png',
+        )
+        Product.objects.filter(id=cls.data['available'].id).update(
+            image_path='products/boxes.png'
+        )
+        Product.objects.filter(id=cls.data['unavailable'].id).update(
+            image_path='products/old.png'
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_exporter_gets_only_own_products_with_one_storage_request(
+        self, create_client
+    ):
+        bucket = create_client.return_value.storage.from_.return_value
+        bucket.create_signed_urls.return_value = [
+            {'path': 'products/boxes.png', 'error': None,
+             'signedURL': 'https://signed.example/boxes'},
+            {'path': 'products/old.png', 'error': None,
+             'signedURL': 'https://signed.example/old'},
+        ]
+        self.client.force_authenticate(self.data['exporter'])
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(p['id'], p['image']) for p in response.json()],
+            [(self.data['available'].id, 'https://signed.example/boxes'),
+             (self.data['unavailable'].id, 'https://signed.example/old')],
+        )
+        bucket.create_signed_urls.assert_called_once_with(
+            ['products/boxes.png', 'products/old.png'], 3600
+        )
+        bucket.create_signed_url.assert_not_called()
+
+    def test_importer_cannot_list_my_products(self, create_client):
+        self.client.force_authenticate(self.data['importer'])
+
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        create_client.assert_not_called()
 
 
 @STORAGE_CONFIGURED

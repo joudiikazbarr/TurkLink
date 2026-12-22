@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { productsData } from '../data/productsData.js'
 import { compareProducts, getProducts } from '../services/productService.js'
 import { loadWorkspace, saveComparison } from '../services/workspaceStorage.js'
 import Button from './ui/Button.jsx'
@@ -118,7 +117,7 @@ function Products({
     && searchResult?.attempt === loadAttempt
     ? searchResult
     : null
-  const catalogue = isImporter ? (currentCatalogue?.products || []) : productsData
+  const catalogue = isImporter ? (currentCatalogue?.products || []) : []
   const products = isImporter && search ? (currentSearch?.products || []) : catalogue
   const isLoadingProducts = isImporter && (search ? !currentSearch : !currentCatalogue)
   const productsError = isImporter

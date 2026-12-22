@@ -1,0 +1,72 @@
+[
+  {
+    "id": "LIST",
+    "status": "INFO",
+    "evidence": "importer sees: [\"Cotton Fabric Roll\",\"Kraft Boxes\",\"Steel Gear 40T\",\"Legacy Linen\"]"
+  },
+  {
+    "id": "TC-01a",
+    "status": "PASS",
+    "evidence": "Compare disabled with 0 selected: true (\"Compare\n(0)\")"
+  },
+  {
+    "id": "TC-01b",
+    "status": "PASS",
+    "evidence": "Compare disabled with 1 selected: true"
+  },
+  {
+    "id": "TC-01",
+    "status": "PASS",
+    "evidence": "button \"Compare (4)\"; POST compare 200 body {\"product_ids\":[1,2,3,5]}; columns [\"Product 1 Remove\",\"Product 2 Remove\",\"Product 3 Remove\",\"Product 4 Remove\"]"
+  },
+  {
+    "id": "TC-02",
+    "status": "PASS",
+    "evidence": "categories [\"Textiles & Fabrics\",\"Packaging & Materials\",\"Industrial Parts & Components\",\"Textiles & Fabrics\"]; exporters [\"Anatolia Textiles\",\"Anatolia Textiles\",\"Izmir Industrial Parts\",\"Not specified\"]"
+  },
+  {
+    "id": "TC-02b",
+    "status": "INFO",
+    "evidence": "exporter without a company shows \"Not specified\""
+  },
+  {
+    "id": "TC-03",
+    "status": "PASS",
+    "evidence": "rows [\"Image\",\"Product name\",\"Category\",\"Price\",\"Available quantity\",\"Availability\",\"Exporter\"]; Exporter country row present: false"
+  },
+  {
+    "id": "TC-03 values",
+    "status": "INFO",
+    "evidence": "Price [\"$4.50 USD\",\"$0.75 USD\",\"$12.00 USD\",\"$6.00 USD\"]; Qty [\"800 meters\",\"5,000 pcs\",\"40 pcs\",\"50 meters\"]; Availability [\"Available\",\"Available\",\"Available\",\"Available\"]; Image [\"Image unavailable\",\"Image unavailable\",\"Image unavailable\",\"Image unavailable\"]"
+  },
+  {
+    "id": "TC-04a",
+    "status": "PASS",
+    "evidence": "after removing 1 of 4: columns [\"Product 1 Remove\",\"Product 2 Remove\",\"Product 3 Remove\"]"
+  },
+  {
+    "id": "TC-04b",
+    "status": "PASS",
+    "evidence": "after removing down to 1: table shown false; list button \"Compare (1)\""
+  },
+  {
+    "id": "TC-05",
+    "status": "PASS",
+    "evidence": "after reload: current page \"Products\", comparison shown true, products [\"Cotton Fabric Roll\",\"Kraft Boxes\"]; sessionStorage {\"turklink.workspace\":\"{\\\"version\\\":1,\\\"owner\\\":\\\"importer:imp@local.test\\\",\\\"page\\\":\\\"Products\\\",\\\"comparison\\\":{\\\"productIds\\\":[1,2],\\\"isOpen\\\":true}}\"}"
+  },
+  {
+    "id": "TC-06",
+    "status": "PASS",
+    "evidence": "exporter Products page heading \"My Products\", comparison checkboxes 0, Compare button 0; API POST compare as exporter: 403 {\"detail\":\"Only importers can compare products.\"}"
+  },
+  {
+    "id": "API",
+    "status": "INFO",
+    "evidence": "{\"unavailable\":\"404 {\\\"detail\\\":\\\"One or more selected products were not found.\\\"}\",\"one\":\"400 {\\\"product_ids\\\":[\\\"Select at least two different products to compare.\\\"]}\",\"dup\":\"400 {\\\"product_ids\\\":[\\\"Select at least two different products to compare.\\\"]}\"}"
+  },
+  {
+    "id": "ENV",
+    "status": "INFO",
+    "evidence": "browser errors [\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"Failed to load resource: the server responded with a status of 404 (Not Found)\",\"Failed to load resource: the server responded with a status of 400 (Bad Request)\",\"Failed to load resource: the server responded with a status of 400 (Bad Request)\"]; requests to non-local hosts 0"
+  }
+]

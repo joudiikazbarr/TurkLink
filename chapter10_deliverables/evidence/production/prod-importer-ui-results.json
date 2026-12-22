@@ -1,0 +1,61 @@
+{
+ "out": [
+  {
+   "id": "U-01",
+   "name": "Sign in as the test Importer",
+   "status": "PASS",
+   "detail": "dashboard shown"
+  },
+  {
+   "id": "U-02",
+   "name": "Products page loads",
+   "status": "FAIL",
+   "detail": "locator.waitFor: Timeout 60000ms exceeded.; page title \"TurkLink\""
+  },
+  {
+   "id": "U-03",
+   "name": "Search and Clear filters",
+   "status": "FAIL",
+   "detail": "all 0; no-match search 0; max price 0.01: 0; after Clear filters 0"
+  },
+  {
+   "id": "U-04",
+   "name": "Product details",
+   "status": "FAIL",
+   "detail": "locator.click: Timeout 60000ms exceeded.; page title \"TurkLink\""
+  },
+  {
+   "id": "U-05",
+   "name": "Comparison kept after a page refresh",
+   "status": "FAIL",
+   "detail": "locator.check: Timeout 60000ms exceeded.; page title \"TurkLink\""
+  },
+  {
+   "id": "U-06",
+   "name": "Messages page",
+   "status": "FAIL",
+   "detail": "placeholder page: \"TURKLINK WORKSPACE Messages This messages view is ready for your trade workflow. Back to Dashboard\""
+  },
+  {
+   "id": "U-07",
+   "name": "Log out, then refresh",
+   "status": "PASS",
+   "detail": "sign-in page shown after reload"
+  }
+ ],
+ "docs": [
+  "200 / ",
+  "200 / "
+ ],
+ "consoleErrors": [
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+  "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ],
+ "apiRefusals": [
+  "GET /api/v1/auth/session/ 401 {\"detail\":\"Authentication credentials were not provided.\"}",
+  "GET /api/v1/products/ 403 {\"error\":{\"code\":\"challenge\",\"message\":\"This request requires a challenge to be completed.\",\"id\":\"cle1::1797960767-JfEOU",
+  "GET /api/v1/auth/session/ 401 {\"detail\":\"Authentication credentials were not provided.\"}"
+ ]
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "TC-05a selection kept after refresh",
+    "result": "PASS",
+    "evidence": "before: {\"page\":\"Products\",\"label\":\"Compare (2)\",\"checked\":[\"Select Cotton Fabric Roll for comparison\",\"Select Steel Gear 40T for comparison\"]}; after refresh: page \"Products\", button \"Compare (2)\", checked [\"Select Cotton Fabric Roll for comparison\",\"Select Steel Gear 40T for comparison\"]; sessionStorage {\"turklink.workspace\":\"{\\\"version\\\":1,\\\"owner\\\":\\\"importer:imp@local.test\\\",\\\"page\\\":\\\"Products\\\",\\\"comparison\\\":{\\\"productIds\\\":[1,3],\\\"isOpen\\\":false}}\"}; localStorage {}"
+  },
+  {
+    "id": "TC-05b open comparison reopened after refresh",
+    "result": "PASS",
+    "evidence": "page \"Products\"; 3 columns [\"Cotton Fabric Roll\",\"Kraft Boxes\",\"Steel Gear 40T\"]; compare requests after reload [{\"product_ids\":[1,3,2]}]"
+  },
+  {
+    "id": "TC-05c remove and Back are kept after refresh",
+    "result": "PASS",
+    "evidence": "table shown false; button \"Compare (2)\"; checked [\"Select Cotton Fabric Roll for comparison\",\"Select Steel Gear 40T for comparison\"]"
+  },
+  {
+    "id": "PAGE current page kept after refresh",
+    "result": "PASS",
+    "evidence": "after refresh on Find Suppliers: page \"Find Suppliers\", heading \"Find Suppliers\""
+  },
+  {
+    "id": "NAV selection kept when leaving and returning to Products",
+    "result": "PASS",
+    "evidence": "button \"Compare (2)\""
+  },
+  {
+    "id": "SWITCH previous user selection not shown",
+    "result": "PASS",
+    "evidence": "after refresh as other user: \"N New Importer Buyer / Procurement Manager ⌄\", page \"Dashboard\", button \"Compare (0)\"; sessionStorage {\"turklink.workspace\":\"{\\\"version\\\":1,\\\"owner\\\":\\\"importer:new.imp@local.test\\\",\\\"page\\\":\\\"Dashboard\\\",\\\"comparison\\\":{\\\"productIds\\\":[],\\\"isOpen\\\":false}}\"}"
+  },
+  {
+    "id": "LOGOUT saved data removed on sign-out",
+    "result": "PASS",
+    "evidence": "sessionStorage after sign-out {}; after signing in again: page \"Dashboard\", button \"Compare (0)\""
+  },
+  {
+    "id": "ENV",
+    "result": "PASS",
+    "evidence": "page errors []; requests to non-local hosts 0"
+  }
+]

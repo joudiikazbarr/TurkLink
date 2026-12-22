@@ -1,0 +1,262 @@
+{
+ "productId": 17,
+ "results": [
+  {
+   "id": "P-01",
+   "name": "Site loads and reaches the backend (session check)",
+   "status": "PASS",
+   "detail": "sign-in page shown; GET /api/v1/auth/session/ through Vercel -> 401 (signed out) in 1360 ms"
+  },
+  {
+   "id": "P-02",
+   "name": "Register an Exporter (with company name)",
+   "status": "PASS",
+   "detail": "register -> 201; success message shown"
+  },
+  {
+   "id": "P-03",
+   "name": "Register an Importer",
+   "status": "PASS",
+   "detail": "registered in the first run (201, success message shown); this run: already exists (400)"
+  },
+  {
+   "id": "P-04",
+   "name": "Exporter signs in",
+   "status": "PASS",
+   "detail": "dashboard shown"
+  },
+  {
+   "id": "P-05",
+   "name": "Importer signs in",
+   "status": "PASS",
+   "detail": "dashboard shown"
+  },
+  {
+   "id": "P-06",
+   "name": "Session persists after a page refresh",
+   "status": "FAIL",
+   "detail": "error: locator.waitFor: Timeout 60000ms exceeded."
+  },
+  {
+   "id": "P-07",
+   "name": "Exporter adds a product with an image (Supabase Storage upload)",
+   "status": "PASS",
+   "detail": "POST /api/v1/products/ -> 201; image stored: true; product shown in My Products"
+  },
+  {
+   "id": "P-08",
+   "name": "My Products returns the product with a signed image link",
+   "status": "PASS",
+   "detail": "GET my/ -> 200; 1 product(s); image is a Supabase signed link: true"
+  },
+  {
+   "id": "P-09",
+   "name": "Exporter edits the product (price 12.50 -> 13.75)",
+   "status": "PASS",
+   "detail": "PATCH /api/v1/products/{id}/ -> 200"
+  },
+  {
+   "id": "P-10",
+   "name": "Importer browses products",
+   "status": "FAIL",
+   "detail": "error: locator.click: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-11",
+   "name": "Importer searches for the test product",
+   "status": "FAIL",
+   "detail": "error: locator.fill: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-12",
+   "name": "Importer filters by category and price",
+   "status": "FAIL",
+   "detail": "error: locator.fill: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-13",
+   "name": "Importer opens the test product details",
+   "status": "FAIL",
+   "detail": "error: locator.fill: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-14",
+   "name": "Importer requests a price (newly registered Importer)",
+   "status": "FAIL",
+   "detail": "error: locator.click: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-15",
+   "name": "Importer starts a conversation (newly registered Importer)",
+   "status": "FAIL",
+   "detail": "error: locator.click: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-16",
+   "name": "Comparison is kept after a refresh",
+   "status": "FAIL",
+   "detail": "error: locator.click: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-17",
+   "name": "Exporter opens Received Price Requests",
+   "status": "PASS",
+   "detail": "GET received/ -> 200; 0 request(s)"
+  },
+  {
+   "id": "P-18",
+   "name": "Messages page (conversation list and unread counts)",
+   "status": "FAIL",
+   "detail": "error: locator.click: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-19",
+   "name": "Importer logs out; refresh stays signed out",
+   "status": "FAIL",
+   "detail": "error: locator.click: Timeout 90000ms exceeded."
+  },
+  {
+   "id": "P-20",
+   "name": "Exporter deletes the test product",
+   "status": "FAIL",
+   "detail": "DELETE -> 403; still listed: true"
+  },
+  {
+   "id": "P-21",
+   "name": "Exporter logs out",
+   "status": "FAIL",
+   "detail": "error: locator.click: Timeout 90000ms exceeded."
+  }
+ ],
+ "consoleErrors": [
+  "exporter: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "exporter: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "importer: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "importer: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+  "exporter: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "importer: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "importer: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+  "exporter: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+ ],
+ "pageErrors": [],
+ "failed": [
+  "importer: GET turk-link-xi.vercel.app/assets/index-Ce5W0I1V.js net::ERR_ABORTED"
+ ],
+ "apiErrors": [
+  "exporter: GET /api/v1/auth/session/ 401 {\"detail\":\"Authentication credentials were not provided.\"}",
+  "exporter: GET /api/v1/auth/session/ 401 {\"detail\":\"Authentication credentials were not provided.\"}",
+  "importer: GET /api/v1/auth/session/ 401 {\"detail\":\"Authentication credentials were not provided.\"}",
+  "importer: POST /api/v1/auth/register/ 400 {\"email\":[\"An account with this email already exists.\"]}",
+  "exporter: GET /api/v1/auth/session/ 401 {\"detail\":\"Authentication credentials were not provided.\"}",
+  "importer: GET /api/v1/auth/session/ 401 {\"detail\":\"Authentication credentials were not provided.\"}",
+  "exporter: DELETE /api/v1/products/17/ 403 {\"error\":{\"code\":\"challenge\",\"message\":\"This request requires a challenge to be completed.\",\"id\":\"cle1::1797959898-zB62uITpyM3d4EbmJB8S7xOu4JLFwXCA-00d3ec3e25d8"
+ ],
+ "otherHosts": [
+  "ffyliheuhehnhzwihsuz.supabase.co",
+  ""
+ ],
+ "apiLog": [
+  {
+   "who": "exporter",
+   "method": "GET",
+   "path": "/api/v1/auth/session/",
+   "status": 401
+  },
+  {
+   "who": "exporter",
+   "method": "GET",
+   "path": "/api/v1/auth/session/",
+   "status": 401
+  },
+  {
+   "who": "exporter",
+   "method": "POST",
+   "path": "/api/v1/auth/register/",
+   "status": 201
+  },
+  {
+   "who": "importer",
+   "method": "GET",
+   "path": "/api/v1/auth/session/",
+   "status": 401
+  },
+  {
+   "who": "importer",
+   "method": "POST",
+   "path": "/api/v1/auth/register/",
+   "status": 400
+  },
+  {
+   "who": "exporter",
+   "method": "GET",
+   "path": "/api/v1/auth/session/",
+   "status": 401
+  },
+  {
+   "who": "exporter",
+   "method": "POST",
+   "path": "/api/v1/auth/login/",
+   "status": 200
+  },
+  {
+   "who": "importer",
+   "method": "GET",
+   "path": "/api/v1/auth/session/",
+   "status": 401
+  },
+  {
+   "who": "importer",
+   "method": "POST",
+   "path": "/api/v1/auth/login/",
+   "status": 200
+  },
+  {
+   "who": "importer",
+   "method": "GET",
+   "path": "/api/v1/products/",
+   "status": 200
+  },
+  {
+   "who": "exporter",
+   "method": "POST",
+   "path": "/api/v1/products/",
+   "status": 201
+  },
+  {
+   "who": "exporter",
+   "method": "GET",
+   "path": "/api/v1/products/my/",
+   "status": 200
+  },
+  {
+   "who": "exporter",
+   "method": "GET",
+   "path": "/api/v1/products/my/",
+   "status": 200
+  },
+  {
+   "who": "exporter",
+   "method": "PATCH",
+   "path": "/api/v1/products/17/",
+   "status": 200
+  },
+  {
+   "who": "exporter",
+   "method": "GET",
+   "path": "/api/v1/price-requests/received/",
+   "status": 200
+  },
+  {
+   "who": "exporter",
+   "method": "GET",
+   "path": "/api/v1/products/my/",
+   "status": 200
+  },
+  {
+   "who": "exporter",
+   "method": "DELETE",
+   "path": "/api/v1/products/17/",
+   "status": 403
+  }
+ ]
+}

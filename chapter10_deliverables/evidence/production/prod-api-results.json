@@ -1,0 +1,140 @@
+[
+ {
+  "id": "A-01",
+  "name": "Exporter signs in",
+  "status": "PASS",
+  "detail": "200 in 4077 ms"
+ },
+ {
+  "id": "A-02",
+  "name": "Importer signs in",
+  "status": "PASS",
+  "detail": "200 in 3611 ms"
+ },
+ {
+  "id": "A-03",
+  "name": "Session is kept between requests",
+  "status": "PASS",
+  "detail": "session -> 200; cookie secure: True"
+ },
+ {
+  "id": "A-04",
+  "name": "Exporter adds a product with an image",
+  "status": "PASS",
+  "detail": "201 in 1080 ms; image stored: True"
+ },
+ {
+  "id": "A-05",
+  "name": "My Products lists it with a signed image link",
+  "status": "PASS",
+  "detail": "200; 1 product(s)"
+ },
+ {
+  "id": "A-06",
+  "name": "The signed image link loads from Supabase Storage",
+  "status": "PASS",
+  "detail": "200 image/png 156 bytes"
+ },
+ {
+  "id": "A-07",
+  "name": "The image cannot be loaded without the signed token (bucket not public)",
+  "status": "PASS",
+  "detail": "public URL -> 400"
+ },
+ {
+  "id": "A-08",
+  "name": "Exporter edits the product",
+  "status": "PASS",
+  "detail": "200"
+ },
+ {
+  "id": "A-09",
+  "name": "Importer browses products",
+  "status": "PASS",
+  "detail": "200 in 4301 ms; 9 available products; test product listed"
+ },
+ {
+  "id": "A-10",
+  "name": "Importer searches by product name",
+  "status": "PASS",
+  "detail": "200; 1 result(s)"
+ },
+ {
+  "id": "A-11",
+  "name": "Importer searches by supplier (company name)",
+  "status": "PASS",
+  "detail": "200; 1 result(s)"
+ },
+ {
+  "id": "A-12",
+  "name": "Importer opens product details",
+  "status": "PASS",
+  "detail": "200; edited price and exporter company shown"
+ },
+ {
+  "id": "A-13",
+  "name": "Importer compares 2 products",
+  "status": "PASS",
+  "detail": "200; 2 products returned"
+ },
+ {
+  "id": "A-14",
+  "name": "Importer opens the exporter profile",
+  "status": "PASS",
+  "detail": "200"
+ },
+ {
+  "id": "A-15",
+  "name": "Newly registered Importer submits a price request",
+  "status": "FAIL",
+  "detail": "400 {\"detail\":\"Importer company was not found.\"}"
+ },
+ {
+  "id": "A-16",
+  "name": "Newly registered Importer starts a conversation",
+  "status": "FAIL",
+  "detail": "400 {\"detail\":\"Importer company was not found.\"}"
+ },
+ {
+  "id": "A-17",
+  "name": "Exporter loads Received Price Requests",
+  "status": "PASS",
+  "detail": "200; 0 request(s)"
+ },
+ {
+  "id": "A-18",
+  "name": "Role permissions, sign-in required and invalid input (25 requests)",
+  "status": "PASS",
+  "detail": "all refused as expected, no server error"
+ },
+ {
+  "id": "A-19",
+  "name": "Signed-in change without a CSRF token is refused",
+  "status": "PASS",
+  "detail": "403"
+ },
+ {
+  "id": "A-20",
+  "name": "No extra product was created by the refused requests",
+  "status": "PASS",
+  "detail": "1 product(s) owned by the test Exporter"
+ },
+ {
+  "id": "A-21",
+  "name": "Importer logs out; session ends",
+  "status": "PASS",
+  "detail": "logout 200; session after 401"
+ },
+ {
+  "id": "A-22",
+  "name": "Exporter deletes the test product (clean-up)",
+  "status": "PASS",
+  "detail": "200; test Exporter now owns 0 product(s)"
+ },
+ {
+  "id": "A-23",
+  "name": "Exporter logs out",
+  "status": "PASS",
+  "detail": "200"
+ }
+]

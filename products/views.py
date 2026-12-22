@@ -3,7 +3,8 @@ import logging
 from django.db import connection, transaction
 from django.db.utils import ProgrammingError
 from psycopg.errors import UndefinedTable
-from django.db.models import Q, Subquery
+from django.db.models import Count, F, Q, Subquery, Value
+from django.db.models.functions import Coalesce, Greatest
 from django.core.exceptions import ObjectDoesNotExist
 
 from rest_framework import status
@@ -12,6 +13,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .participants import (
+    conversations_for,
+    get_company,
+    importer_side,
+)
 from .models import (
     Company,
     Conversation,
@@ -32,6 +38,8 @@ from .serializers import (
     ReceivedPriceRequestSerializer,
     ConversationCreateSerializer,
     ConversationSerializer,
+    ConversationListItemSerializer,
+    ConversationReadSerializer,
     ExporterProfileSerializer,
     MessageSerializer,
     MessageCreateSerializer,
@@ -517,7 +525,11 @@ class ProductDetailView(APIView):
 
 class PriceRequestCreateView(APIView):
     """POST /api/v1/price-requests/: an Importer submits a Price Request
-    for one product. Status always starts as "pending"."""
+    for one product. Status always starts as "pending".
+
+    Importers are individuals (Option A): the request belongs to the
+    signed-in user. An importer who also has a company (older accounts)
+    keeps it on the request too."""
 
     permission_classes = [IsAuthenticated]
 
@@ -526,14 +538,6 @@ class PriceRequestCreateView(APIView):
             return Response(
                 {"detail": "Only importers can submit price requests."},
                 status=status.HTTP_403_FORBIDDEN
-            )
-
-        try:
-            buyer_company = request.user.profile.company
-        except ObjectDoesNotExist:
-            return Response(
-                {"detail": "Importer company was not found."},
-                status=status.HTTP_400_BAD_REQUEST
             )
 
         serializer = PriceRequestCreateSerializer(data=request.data)
@@ -545,7 +549,8 @@ class PriceRequestCreateView(APIView):
             )
 
         price_request = serializer.save(
-            buyer_company=buyer_company,
+            buyer=request.user,
+            buyer_company=get_company(request.user),
             status="pending"
         )
 
@@ -572,7 +577,8 @@ class ReceivedPriceRequestsView(APIView):
             product__exporter=request.user
         ).select_related(
             "product__category",
-            "buyer_company__profile"
+            "buyer",
+            "buyer_company__profile__user"
         ).order_by("-created_at", "-id")
 
         serializer = ReceivedPriceRequestSerializer(
@@ -586,8 +592,68 @@ class ReceivedPriceRequestsView(APIView):
         )
 
 
-class ConversationCreateView(APIView):
+def unread_messages_filter(user, prefix=""):
+    """Messages that are unread for this user: sent by the other side,
+    after the user's own read marker (none read when the marker is empty).
+    A message is from the exporter side when it carries the conversation's
+    exporter company. Attachment previews are not messages, so they never
+    count."""
+    # Fields of the conversation, seen from a message or from itself.
+    conversation = "conversation__" if prefix == "" else ""
+
+    from_exporter = Q(**{
+        f"{prefix}sender_company": F(f"{conversation}exporter_company")
+    })
+    from_importer = (
+        Q(**{f"{prefix}sender_company__isnull": True})
+        | Q(**{f"{prefix}sender_company__lt": F(f"{conversation}exporter_company")})
+        | Q(**{f"{prefix}sender_company__gt": F(f"{conversation}exporter_company")})
+    )
+
+    if user.role == "importer":
+        marker = Coalesce(
+            F(f"{conversation}importer_last_read_message_id"), Value(0)
+        )
+        return from_exporter & Q(**{f"{prefix}id__gt": marker})
+
+    marker = Coalesce(
+        F(f"{conversation}exporter_last_read_message_id"), Value(0)
+    )
+    return from_importer & Q(**{f"{prefix}id__gt": marker})
+
+
+def with_unread_counts(conversations, user):
+    """Each conversation with unread_count, in the same query."""
+    side = unread_messages_filter(user, prefix="messages__")
+    return conversations.annotate(unread_count=Count("messages", filter=side))
+
+
+class ConversationListCreateView(APIView):
+    """GET and POST /api/v1/conversations/.
+
+    GET (both roles, Product Owner decision E1): the signed-in user's
+    conversations, newest activity first. Each item has the other side's
+    name, the product name when there is one, the last activity and the
+    user's own unread count; never a message preview (E3).
+
+    POST (Importers only; Exporters reply but never start, E2): start or
+    reopen the conversation with an Exporter (API_CONTRACTS.md 9.2, JN-60).
+    """
+
     permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        conversations = with_unread_counts(
+            conversations_for(request.user), request.user
+        ).order_by("-updated_at", "-id")
+
+        serializer = ConversationListItemSerializer(
+            conversations,
+            many=True,
+            context={"user": request.user}
+        )
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request):
 
@@ -605,14 +671,6 @@ class ConversationCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        try:
-            importer_company = request.user.profile.company
-        except ObjectDoesNotExist:
-            return Response(
-                {"detail": "Importer company was not found."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         data = serializer.validated_data
         product = data.get("product_id")
 
@@ -621,9 +679,9 @@ class ConversationCreateView(APIView):
         else:
             exporter_user = data["exporter_id"]
 
-        try:
-            exporter_company = exporter_user.profile.company
-        except ObjectDoesNotExist:
+        exporter_company = get_company(exporter_user)
+
+        if exporter_company is None:
             return Response(
                 {"detail": "Exporter company was not found."},
                 status=status.HTTP_400_BAD_REQUEST
@@ -632,11 +690,12 @@ class ConversationCreateView(APIView):
         # JN-60: one conversation per Importer-Exporter pair. Known MVP
         # limitation (Product Owner decision): there is no unique
         # constraint on the pair, so two simultaneous first requests can
-        # still create two conversations.
+        # still create two conversations. An older conversation, saved
+        # with the importer's company, is found and reused.
         with transaction.atomic():
 
             conversation = Conversation.objects.filter(
-                importer_company=importer_company,
+                importer_side(request.user),
                 exporter_company=exporter_company
             ).order_by("id").first()
 
@@ -647,7 +706,8 @@ class ConversationCreateView(APIView):
                 )
 
             conversation = Conversation.objects.create(
-                importer_company=importer_company,
+                importer_user=request.user,
+                importer_company=get_company(request.user),
                 exporter_company=exporter_company,
                 product=product,
                 rfq=None
@@ -657,6 +717,22 @@ class ConversationCreateView(APIView):
             ConversationSerializer(conversation).data,
             status=status.HTTP_201_CREATED
         )
+
+
+class UnreadCountView(APIView):
+    """GET /api/v1/conversations/unread-count/: the signed-in user's total
+    number of unread messages, for the Messages badge. Counts only: no
+    message text."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        count = Message.objects.filter(
+            unread_messages_filter(request.user),
+            conversation__in=conversations_for(request.user).values("id")
+        ).count()
+
+        return Response({"unread_count": count}, status=status.HTTP_200_OK)
 
 
 class ExporterProfileView(APIView):
@@ -699,25 +775,27 @@ class ConversationMessagesView(APIView):
     """GET and POST /api/v1/conversations/{conversation_id}/messages/
     (API_CONTRACTS.md 9.3 and 9.4).
 
-    Only the conversation's participants (its Importer company and
-    Exporter company) can read or send its messages; anyone else gets
-    404, as for a conversation that does not exist.
+    Only the conversation's participants (its Importer and its Exporter
+    company) can read or send its messages; anyone else gets 404, as for a
+    conversation that does not exist.
     """
 
     permission_classes = [IsAuthenticated]
 
     def get_participant(self, request, conversation_id):
-        try:
-            company = request.user.profile.company
-        except ObjectDoesNotExist:
-            return None, None
-
-        conversation = Conversation.objects.filter(
-            Q(importer_company=company) | Q(exporter_company=company),
+        """The conversation, if the user takes part in it, and the
+        company the user acts for (None for an individual importer)."""
+        conversation = conversations_for(request.user).filter(
             id=conversation_id
         ).first()
 
-        return conversation, company
+        if conversation is None:
+            return None, None
+
+        if request.user.role == "exporter":
+            return conversation, conversation.exporter_company
+
+        return conversation, get_company(request.user)
 
     def not_found(self):
         return Response(
@@ -736,7 +814,11 @@ class ConversationMessagesView(APIView):
         ).order_by("created_at", "id")
 
         return Response(
-            MessageSerializer(messages, many=True).data,
+            MessageSerializer(
+                messages,
+                many=True,
+                context={"conversation": conversation}
+            ).data,
             status=status.HTTP_200_OK
         )
 
@@ -760,6 +842,7 @@ class ConversationMessagesView(APIView):
         with transaction.atomic():
             message = Message.objects.create(
                 conversation=conversation,
+                sender_user=request.user,
                 sender_company=company,
                 message_text=serializer.validated_data["message_text"]
             )
@@ -775,8 +858,64 @@ class ConversationMessagesView(APIView):
         ).get(id=message.id)
 
         return Response(
-            MessageSerializer(message).data,
+            MessageSerializer(
+                message,
+                context={"conversation": conversation}
+            ).data,
             status=status.HTTP_201_CREATED
+        )
+
+
+class ConversationReadView(ConversationMessagesView):
+    """POST /api/v1/conversations/{conversation_id}/read/ with
+    {"last_read_message_id": N}: the user has seen this conversation's
+    messages up to N. The frontend sends the last message it displayed.
+
+    Participants only (others get 404). N must be a message of this
+    conversation. The user's own marker only moves forward, and the other
+    side's marker is never changed or shown (no read receipts).
+    """
+
+    http_method_names = ["post", "options"]
+
+    def post(self, request, conversation_id):
+        conversation, _ = self.get_participant(request, conversation_id)
+
+        if conversation is None:
+            return self.not_found()
+
+        serializer = ConversationReadSerializer(
+            data=request.data,
+            context={"conversation": conversation}
+        )
+
+        if not serializer.is_valid():
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        marker = (
+            "importer_last_read_message_id"
+            if request.user.role == "importer"
+            else "exporter_last_read_message_id"
+        )
+
+        Conversation.objects.filter(id=conversation.id).update(**{
+            marker: Greatest(
+                Coalesce(F(marker), Value(0)),
+                Value(serializer.validated_data["last_read_message_id"])
+            )
+        })
+
+        unread = with_unread_counts(
+            conversations_for(request.user).filter(id=conversation.id),
+            request.user
+        ).values_list("unread_count", flat=True).first()
+
+        return Response(
+            {"conversation_id": conversation.id, "unread_count": unread},
+            status=status.HTTP_200_OK
         )
 
 
@@ -786,7 +925,7 @@ class ConversationAttachmentsView(ConversationMessagesView):
 
     Product Owner decision: attachments are previews only, and saving
     them in Supabase is allowed. The file is saved in the private chat
-    bucket and recorded as a preview owned by the uploader's company.
+    bucket and recorded as a preview owned by its uploader.
     No message is created, the conversation's last activity is not
     changed, and the preview is never returned with the messages or to
     the other participant. Only the conversation's participants can
@@ -869,7 +1008,8 @@ class ConversationAttachmentsView(ConversationMessagesView):
 
         try:
             storage_path = upload_chat_attachment(
-                file, conversation.id, company.id, extension, content_type
+                file, conversation.id, request.user.id, extension,
+                content_type
             )
 
             # A savepoint, so a database error leaves any surrounding
@@ -877,6 +1017,7 @@ class ConversationAttachmentsView(ConversationMessagesView):
             with transaction.atomic():
                 preview = ConversationAttachmentPreview.objects.create(
                     conversation=conversation,
+                    uploader_user=request.user,
                     uploader_company=company,
                     file_name=file.name,
                     storage_path=storage_path,

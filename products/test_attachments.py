@@ -140,6 +140,7 @@ class UploadPreviewTests(AttachmentTestCase):
                 self.assertEqual(response.status_code, 201)
                 body = response.json()
                 preview = ConversationAttachmentPreview.objects.get(id=body['id'])
+                self.assertEqual(preview.uploader_user_id, user.id)
                 self.assertEqual(preview.uploader_company_id, company.id)
                 self.assertEqual(preview.conversation_id, self.conversation.id)
                 self.assertEqual(set(body), PREVIEW_FIELDS)
@@ -170,10 +171,10 @@ class UploadPreviewTests(AttachmentTestCase):
                     self.storage.files[preview.storage_path], (content, file_type)
                 )
                 # A random name (a UUID) under the conversation and the
-                # uploader's company; never the name sent by the user.
+                # uploader's user id; never the name sent by the user.
                 self.assertRegex(preview.storage_path, (
                     rf'^conversations/{self.conversation.id}/'
-                    rf'{self.importer_company.id}/'
+                    rf'{self.importer.id}/'
                     rf'[0-9a-f]{{8}}(-[0-9a-f]{{4}}){{3}}-[0-9a-f]{{12}}'
                     rf'\.{name.rsplit(".", 1)[1].lower()}$'
                 ))

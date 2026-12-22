@@ -137,17 +137,30 @@ class Product(models.Model):
 class RFQ(models.Model):
     """An individual Price Request (Supabase table "rfqs").
 
-    One row per product. The Importer is the buyer company; the Exporter
-    is the product's exporter (products.exporter_id). The message from the
-    Importer is stored in "description".
+    One row per product. The Importer is the buyer user (rfqs.buyer_user_id;
+    Option A: importers are individuals and need no company). Older rows
+    and importers who have a company also keep buyer_company_id. The
+    Exporter is the product's exporter (products.exporter_id). The message
+    from the Importer is stored in "description".
     """
 
     id = models.BigAutoField(primary_key=True)
 
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.DO_NOTHING,
+        db_column='buyer_user_id',
+        related_name='price_requests',
+        blank=True,
+        null=True
+    )
+
     buyer_company = models.ForeignKey(
         Company,
         on_delete=models.DO_NOTHING,
-        db_column='buyer_company_id'
+        db_column='buyer_company_id',
+        blank=True,
+        null=True
     )
 
     product = models.ForeignKey(
@@ -181,13 +194,35 @@ class RFQ(models.Model):
 
 
 class Conversation(models.Model):
+    """A conversation between one Importer and one Exporter.
+
+    The Importer is a user (importer_user_id; Option A). Older rows, and
+    importers who have a company, also keep importer_company_id. The
+    Exporter is always a company.
+
+    importer_last_read_message_id and exporter_last_read_message_id are
+    each side's read marker, used only for that side's own unread count.
+    Neither is ever shown to the other side (no read receipts).
+    """
+
     id = models.BigAutoField(primary_key=True)
+
+    importer_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.DO_NOTHING,
+        db_column='importer_user_id',
+        related_name='importer_conversations',
+        blank=True,
+        null=True
+    )
 
     importer_company = models.ForeignKey(
         Company,
         on_delete=models.DO_NOTHING,
         db_column='importer_company_id',
-        related_name='importer_conversations'
+        related_name='legacy_importer_conversations',
+        blank=True,
+        null=True
     )
 
     exporter_company = models.ForeignKey(
@@ -213,6 +248,16 @@ class Conversation(models.Model):
         null=True
     )
 
+    importer_last_read_message_id = models.BigIntegerField(
+        blank=True,
+        null=True
+    )
+
+    exporter_last_read_message_id = models.BigIntegerField(
+        blank=True,
+        null=True
+    )
+
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
 
@@ -222,7 +267,14 @@ class Conversation(models.Model):
 
 
 class Message(models.Model):
-    """A text message in a conversation (the messages table)."""
+    """A text message in a conversation (the messages table).
+
+    sender_user_id is the sender (Option A). sender_company_id is the
+    exporter's company for the exporter's messages, the importer's company
+    for older importer messages, and empty for individual importers. A
+    message is from the exporter side exactly when sender_company_id is the
+    conversation's exporter_company_id.
+    """
 
     id = models.BigAutoField(primary_key=True)
 
@@ -233,11 +285,22 @@ class Message(models.Model):
         related_name='messages'
     )
 
+    sender_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.DO_NOTHING,
+        db_column='sender_user_id',
+        related_name='chat_messages',
+        blank=True,
+        null=True
+    )
+
     sender_company = models.ForeignKey(
         Company,
         on_delete=models.DO_NOTHING,
         db_column='sender_company_id',
-        related_name='sent_messages'
+        related_name='sent_messages',
+        blank=True,
+        null=True
     )
 
     message_text = models.TextField(blank=True, null=True)
@@ -253,7 +316,8 @@ class ConversationAttachmentPreview(models.Model):
     (the conversation_attachment_previews table; JN-81, Product Owner
     decision: preview-only, saving in Supabase allowed).
 
-    A preview belongs to the uploader's company. It is not a message: it
+    A preview belongs to its uploader (uploader_user_id; the company too
+    when the uploader has one). It is not a message: it
     has no message_id, is never returned with the conversation's
     messages, and is not shown to the other participant. The file itself
     is in the private Supabase Storage bucket, at storage_path.
@@ -268,11 +332,22 @@ class ConversationAttachmentPreview(models.Model):
         related_name='attachment_previews'
     )
 
+    uploader_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.DB_CASCADE,
+        db_column='uploader_user_id',
+        related_name='attachment_previews',
+        blank=True,
+        null=True
+    )
+
     uploader_company = models.ForeignKey(
         Company,
         on_delete=models.DB_CASCADE,
         db_column='uploader_company_id',
-        related_name='attachment_previews'
+        related_name='attachment_previews',
+        blank=True,
+        null=True
     )
 
     file_name = models.CharField(max_length=255)
